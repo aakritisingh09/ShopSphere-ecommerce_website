@@ -7,7 +7,10 @@ from jose import jwt
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = os.environ.get("SECRET_KEY")
+
+print("SECRET_KEY present:", bool(SECRET_KEY))
+print("SECRET_KEY length:", len(SECRET_KEY) if SECRET_KEY else 0)
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(
     os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
