@@ -26,7 +26,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "https://shop-sphere-ecommerce-website.vercel.app",
-        "https://shop-sphere-ecommerce-website-8ea4.vercel.app"
+        # "https://shop-sphere-ecommerce-website-8ea4.vercel.app"
         
     ],
     allow_credentials=True,
