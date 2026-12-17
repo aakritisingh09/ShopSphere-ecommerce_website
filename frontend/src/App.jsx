@@ -27,6 +27,23 @@ const products = [
   { id: 6, name: "Luxury Perfume", category: "Accessories", price: 1799, oldPrice: 2499, rating: 4.9, emoji: "🧴", color: "#f5eddf" },
   { id: 7, name: "Bluetooth Speaker", category: "Electronics", price: 1299, oldPrice: 1999, rating: 4.6, emoji: "🔊", color: "#e8e9ff" },
   { id: 8, name: "Minimal Desk Lamp", category: "Home & Living", price: 1199, oldPrice: 1899, rating: 4.5, emoji: "💡", color: "#fff4dc" },
+  { id: 9, name: "Cozy Throw Blanket", category: "Home & Living", price: 899, oldPrice: 1499, rating: 4.7, emoji: "🛋️", color: "#f0f0f0" },
+  { id: 10, name: "Fitness Tracker Band", category: "Sports", price: 1599, oldPrice: 2499, rating: 4.8, emoji: "🏃‍♂️", color: "#e0f7fa" },
+  { id: 11, name: "Yoga Mat Pro", category: "Sports", price: 1299, oldPrice: 1999, rating: 4.6, emoji: "🧘‍♀️", color: "#fce4ec" },
+  { id: 12, name: "Kids' Play Tent", category: "Kids", price: 1499, oldPrice: 2299, rating: 4.7, emoji: "🏕️", color: "#fffde7" },
+  { id: 13, name: "Children's Storybook", category: "Kids", price: 499, oldPrice: 899, rating: 4.9, emoji: "📚", color: "#e8f5e9" },
+  { id: 14, name: "Men's Casual Shirt", category: "Men", price: 1299, oldPrice: 1999, rating: 4.5, emoji: "👕", color: "#f3e5f5" },
+  { id: 15, name: "Women's Summer Dress", category: "Women", price: 1599, oldPrice: 2499, rating: 4.6, emoji: "👗", color: "#fff3e0" },
+  { id: 16, name: "GenZ Trendy Hoodie", category: "GenZ", price: 1799, oldPrice: 2799, rating: 4.8, emoji: "🧥", color: "#e1f5fe" },
+  { id: 17, name: "Wireless Earbuds", category: "Electronics", price: 1999, oldPrice: 2999, rating: 4.7, emoji: "🎧", color: "#fce4ec" },
+  { id: 18, name: "Smartphone G12", category: "Electronics", price: 14999, oldPrice: 19999, rating: 4.6, emoji: "📱", color: "#e8f5e9" },
+  { id: 19, name: "Gaming Laptop X", category: "Electronics", price: 79999, oldPrice: 99999, rating: 4.9, emoji: "💻", color: "#f3e5f5" },
+  { id: 20, name: "4K Ultra HD TV", category: "Electronics", price: 49999, oldPrice: 69999, rating: 4.8, emoji: "📺", color: "#fff3e0" },
+  { id: 21, name: "Smart Home Hub", category: "Electronics", price: 5999, oldPrice: 8999, rating: 4.7, emoji: "🏠", color: "#e1f5fe" },
+  { id: 22, name: "Wireless Charging Pad", category: "Electronics", price: 1999, oldPrice: 2999, rating: 4.6, emoji: "🔌", color: "#fce4ec" },
+  { id: 23, name: "Noise-Canceling Headphones", category: "Electronics", price: 6999, oldPrice: 9999, rating: 4.8, emoji: "🎧", color: "#e8f5e9" },
+  { id: 24, name: "Smart Thermostat", category: "Electronics", price: 8999, oldPrice: 12999, rating: 4.7, emoji: "🌡️", color: "#f3e5f5" },
+  // { id: 25, name: "Portable Bluetooth Speaker", category: "Electronics", price: 2999, oldPrice: 4999, rating: 4.6, emoji: "🔊", color: "#fff3e0" },
 ];
 
 const categories = ["All","Men","Women","Kids","GenZ","Electronics","Fashion","Sports","Accessories","Beauty","Home & Living"];

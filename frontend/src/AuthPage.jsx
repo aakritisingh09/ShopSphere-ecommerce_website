@@ -120,10 +120,12 @@ function AuthPage({ onClose, onAuthenticated }) {
 
           {isSignup && (
             <div className="auth-input-group">
-              <label>Full Name</label>
+              <label htmlFor="full-name">Full Name</label>
               <div className="auth-input">
                 <UserRound size={17} />
                 <input
+                  id="full-name"
+                  name="fullName"
                   type="text"
                   placeholder="Enter your full name"
                   value={fullName}
@@ -135,12 +137,15 @@ function AuthPage({ onClose, onAuthenticated }) {
           )}
 
           <div className="auth-input-group">
-            <label>Email Address</label>
+            <label htmlFor="email">Email Address</label>
             <div className="auth-input">
               <Mail size={17} />
               <input
-                type="email"
-                placeholder="Enter your email"
+                  id="email"
+                  name="email"
+                  type="email"
+                  placeholder="Enter your email"
+                  autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -149,10 +154,12 @@ function AuthPage({ onClose, onAuthenticated }) {
           </div>
 
           <div className="auth-input-group">
-            <label>Password</label>
+            <label htmlFor="signup-password">Password</label>
             <div className="auth-input">
               <LockKeyhole size={17} />
               <input
+                id="signup-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Enter your password"
                 value={password}
