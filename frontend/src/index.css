@@ -1428,6 +1428,172 @@ a {
   background: #7e76f0;
   color: white;
 }
+.product-modal {
+  margin-top:5px;
+  /* max-height: 90vh; */
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+.orders-panel {
+  padding: 24px;
+  width: 100%;
+}
+
+.orders-panel .panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.my-orders-list {
+  display: grid;
+  gap: 16px;
+}
+
+.my-order-card {
+  padding: 18px;
+  border: 1px solid #e8e5ef;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.my-order-header,
+.my-order-footer,
+.order-product-item,
+.order-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.my-order-card p {
+  color: #777;
+  font-size: 13px;
+  margin: 10px 0;
+}
+
+.order-status {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #f0edff;
+  color: #6546c7;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.order-status.delivered {
+  background: #e5f7eb;
+  color: #218348;
+}
+
+.order-status.cancelled {
+  background: #ffeded;
+  color: #c43c3c;
+}
+
+.order-detail {
+  display: grid;
+  gap: 18px;
+}
+
+.order-detail-info {
+  padding: 15px;
+  border-radius: 12px;
+  background: #f8f7fb;
+  overflow-wrap: anywhere;
+}
+
+.order-product-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.order-product-item p {
+  color: #777;
+  margin: 5px 0 0;
+  font-size: 13px;
+}
+
+.order-total {
+  padding: 16px 0;
+  border-top: 1px solid #ddd;
+  font-size: 17px;
+}
+
+.order-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.order-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  color: #999;
+  font-size: 12px;
+}
+
+.order-step-dot {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eee;
+  color: #777;
+}
+
+.order-step.completed {
+  color: #6546c7;
+}
+
+.order-step.completed .order-step-dot {
+  background: #6546c7;
+  color: #fff;
+}
+
+.order-cancelled {
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff0f0;
+  color: #bd3535;
+}
+
+.cancel-order-button {
+  padding: 12px 18px;
+  border: 1px solid #d84a4a;
+  border-radius: 9px;
+  color: #d84a4a;
+  background: white;
+  cursor: pointer;
+}
+
+.cancel-order-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .orders-panel {
+    padding: 15px;
+  }
+
+  .order-timeline {
+    gap: 3px;
+  }
+
+  .order-step {
+    font-size: 10px;
+  }
+}
+
 
 /* ===== RESPONSIVE (all breakpoints kept together, at the end) ===== */
 

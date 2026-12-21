@@ -1,5 +1,11 @@
+
 import AuthPage from "./AuthPage";
-import { checkoutOrder } from "./api/order";
+import {
+  checkoutOrder,
+  getMyOrders,
+  getOrderById,
+  cancelOrder,
+} from "./api/order";
 import { useMemo, useState, useEffect, useRef } from "react";
 
 import { getCurrentUser, logoutUser } from "./api/auth";
@@ -34,38 +40,18 @@ import {
   MessageCircle,
 } from "lucide-react";
 
-// Used only to pick an emoji / colour when the backend does not send one.
-const fallbackProducts = [
-  { id: 1, name: "Wireless Headphones", emoji: "🎧", color: "#e9e5ff" },
-  { id: 2, name: "Smart Watch Pro", emoji: "⌚", color: "#e1efff" },
-  { id: 3, name: "Classic Sneakers", emoji: "👟", color: "#fff0e5" },
-  { id: 4, name: "Premium Backpack", emoji: "🎒", color: "#e7f4e9" },
-  { id: 5, name: "Modern Sunglasses", emoji: "🕶️", color: "#fce8ee" },
-  { id: 6, name: "Luxury Perfume", emoji: "🧴", color: "#f5eddf" },
-  { id: 7, name: "Bluetooth Speaker", emoji: "🔊", color: "#e8e9ff" },
-  { id: 8, name: "Minimal Desk Lamp", emoji: "💡", color: "#fff4dc" },
-  { id: 9, name: "Cozy Throw Blanket", emoji: "🛋️", color: "#f0f0f0" },
-  { id: 10, name: "Fitness Tracker Band", emoji: "🏃‍♂️", color: "#e0f7fa" },
-  { id: 11, name: "Yoga Mat Pro", emoji: "🧘‍♀️", color: "#fce4ec" },
-  { id: 12, name: "Kids' Play Tent", emoji: "🏕️", color: "#fffde7" },
-  { id: 13, name: "Children's Storybook", emoji: "📚", color: "#e8f5e9" },
-  { id: 14, name: "Men's Casual Shirt", emoji: "👕", color: "#f3e5f5" },
-  { id: 15, name: "Women's Summer Dress", emoji: "👗", color: "#fff3e0" },
-  { id: 16, name: "GenZ Trendy Hoodie", emoji: "🧥", color: "#e1f5fe" },
-  { id: 17, name: "Wireless Earbuds", emoji: "🎧", color: "#fce4ec" },
-  { id: 18, name: "Smartphone G12", emoji: "📱", color: "#e8f5e9" },
-  { id: 19, name: "Gaming Laptop X", emoji: "💻", color: "#f3e5f5" },
-  { id: 20, name: "4K Ultra HD TV", emoji: "📺", color: "#fff3e0" },
-  { id: 21, name: "Smart Home Hub", emoji: "🏠", color: "#e1f5fe" },
-  { id: 22, name: "Wireless Charging Pad", emoji: "🔌", color: "#fce4ec" },
-  { id: 23, name: "Noise-Canceling Headphones", emoji: "🎧", color: "#e8f5e9" },
-  { id: 24, name: "Smart Thermostat", emoji: "🌡️", color: "#f3e5f5" },
-];
-
 const categories = [
-  "All", "Men", "Women", "Kids", "GenZ",
-  "Electronics", "Fashion", "Sports",
-  "Accessories", "Beauty", "Home & Living",
+  "All",
+  "Men",
+  "Women",
+  "Kids",
+  "GenZ",
+  "Electronics",
+  "Fashion",
+  "Sports",
+  "Accessories",
+  "Beauty",
+  "Home & Living",
 ];
 
 const categoryMap = {
@@ -86,24 +72,24 @@ const categoryMap = {
 const formatPrice = (amount) =>
   `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 
-// FastAPI can return `detail` as a string OR an array of validation objects.
-// Rendering an object in React would crash the app, so always convert to text.
 function getErrorMessage(error, fallback) {
   const detail = error?.response?.data?.detail;
 
-  if (typeof detail === "string" && detail.trim()) return detail;
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
 
   if (Array.isArray(detail)) {
-    const text = detail
+    const message = detail
       .map((item) => item?.msg)
       .filter(Boolean)
       .join(", ");
-    if (text) return text;
+
+    if (message) return message;
   }
 
-  return fallback;
+  return error?.message || fallback;
 }
-
 
 const getProductVisual = (product) => {
   const name = (product?.name || "").trim().toLowerCase();
@@ -145,14 +131,69 @@ const getProductVisual = (product) => {
   }
 
   return {
-    emoji: "🛍️",
-    color: "#f0edff",
+    emoji: product?.emoji || "🛍️",
+    color: product?.color || "#f0edff",
   };
 };
 
+// Customer order progress helper.
+function getOrderProgress(status) {
+  const steps = ["pending", "processing", "shipped", "delivered"];
+  const currentStatus = String(status || "").toLowerCase();
+
+  if (currentStatus === "cancelled") {
+    return {
+      steps,
+      currentIndex: -1,
+      cancelled: true,
+    };
+  }
+
+  return {
+    steps,
+    currentIndex: steps.indexOf(currentStatus),
+    cancelled: false,
+  };
+}
+
+// Customer order timeline.
+function OrderTimeline({ status }) {
+  const progress = getOrderProgress(status);
+
+  if (progress.cancelled) {
+    return (
+      <div className="order-cancelled">
+        <strong>Order Cancelled</strong>
+        <p>This order has been cancelled.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="order-timeline">
+      {progress.steps.map((step, index) => (
+        <div
+          className={
+            index <= progress.currentIndex
+              ? "order-step completed"
+              : "order-step"
+          }
+          key={step}
+        >
+          <span className="order-step-dot">
+            {index <= progress.currentIndex ? "✓" : index + 1}
+          </span>
+
+          <span>{step.charAt(0).toUpperCase() + step.slice(1)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function App() {
   const searchInputRef = useRef(null);
+  const productModalRef = useRef(null);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -171,6 +212,14 @@ function App() {
   const [page, setPage] = useState("shop");
   const [shippingLoading, setShippingLoading] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
+
+  // Customer order tracking state.
+  const [myOrders, setMyOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
+
   const [wishlistUpdating, setWishlistUpdating] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -186,6 +235,19 @@ function App() {
     }
   });
 
+  // Get recommended products from the same category.
+  const getRecommendations = (product) => {
+    if (!product) return [];
+
+    return products
+      .filter(
+        (item) =>
+          item.id !== product.id &&
+          item.category === product.category
+      )
+      .slice(0, 4);
+  };
+
   const [shipping, setShipping] = useState({
     full_name: "",
     email: "",
@@ -199,15 +261,26 @@ function App() {
     instructions: "",
   });
 
-  // Save reviews OUTSIDE the state updater (updaters must stay pure).
+  // Scroll product details modal to top whenever selected product changes.
+  useEffect(() => {
+    if (selectedProduct && productModalRef.current) {
+      productModalRef.current.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+    }
+  }, [selectedProduct]);
+
+  // Save reviews outside the state updater.
   useEffect(() => {
     try {
       localStorage.setItem("shopsphere_reviews", JSON.stringify(reviews));
     } catch {
-      /* storage full or blocked - ignore */
+      // Ignore storage errors.
     }
   }, [reviews]);
 
+  // Notification auto-dismiss.
   useEffect(() => {
     if (!notification) return;
 
@@ -215,7 +288,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [notification]);
 
-  // Lock page scroll while a modal / side panel is open, close with Escape.
+  // Lock page scroll while a modal or side panel is open.
   useEffect(() => {
     const isOpen = Boolean(selectedProduct || activePanel);
     document.body.style.overflow = isOpen ? "hidden" : "";
@@ -236,172 +309,168 @@ function App() {
   }, [selectedProduct, activePanel]);
 
   function notify(message) {
-    // New object-like reset so the same message can show again.
     setNotification("");
     setTimeout(() => setNotification(message), 0);
   }
 
   // PRODUCTS
   async function loadProducts() {
-  try {
-    console.log("Fetching products...");
+    try {
+      console.log("Fetching products...");
 
-    const response = await getProducts();
+      const response = await getProducts();
 
-    console.log("Products API response:", response);
+      console.log("Products API response:", response);
 
-    const data = Array.isArray(response)
-      ? response
-      : Array.isArray(response?.data)
-      ? response.data
-      : Array.isArray(response?.products)
-      ? response.products
-      : Array.isArray(response?.items)
-      ? response.items
-      : Array.isArray(response?.data?.products)
-      ? response.data.products
-      : Array.isArray(response?.data?.items)
-      ? response.data.items
-      : [];
+      const data = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.products)
+        ? response.products
+        : Array.isArray(response?.items)
+        ? response.items
+        : Array.isArray(response?.data?.products)
+        ? response.data.products
+        : Array.isArray(response?.data?.items)
+        ? response.data.items
+        : [];
 
-    console.log("Extracted products:", data);
+      console.log("Extracted products:", data);
 
-    if (data.length === 0) {
-      console.warn("API returned no products.");
+      if (data.length === 0) {
+        console.warn("API returned no products.");
+      }
+
+      const mappedProducts = data.map((product) => {
+        const visual = getProductVisual(product);
+
+        return {
+          ...product,
+          id: product.id,
+          name: product.name || product.title || "Product",
+          category: product.category || "Other",
+          description: product.description || "",
+          price: Number(product.price || 0),
+          oldPrice: Number(
+            product.old_price ??
+              product.oldPrice ??
+              product.price ??
+              0
+          ),
+          rating: Number(product.rating || 4.5),
+          emoji: product.emoji || visual.emoji,
+          color: product.color || visual.color,
+          stock: Number(product.stock ?? 0),
+        };
+      });
+
+      setProducts(mappedProducts);
+    } catch (error) {
+      console.error("PRODUCT LOADING ERROR:", error);
+      console.error("API error response:", error?.response?.data);
+
+      setProducts([]);
+      notify(
+        getErrorMessage(
+          error,
+          "Unable to load products. Check backend connection."
+        )
+      );
     }
-
-    const mappedProducts = data.map((product) => {
-      const visual = getProductVisual(product);
-
-      return {
-        ...product,
-        id: product.id,
-        name: product.name || product.title || "Product",
-        category: product.category || "Other",
-        description: product.description || "",
-        price: Number(product.price || 0),
-        oldPrice: Number(
-          product.old_price ?? product.oldPrice ?? product.price ?? 0
-        ),
-        rating: Number(product.rating || 4.5),
-        emoji: visual.emoji,
-        color: visual.color,
-        stock: Number(product.stock ?? 0),
-      };
-    });
-
-    setProducts(mappedProducts);
-  } catch (error) {
-    console.error("PRODUCT LOADING ERROR:", error);
-    console.error("API error response:", error?.response?.data);
-
-    setProducts([]);
-    notify(
-      getErrorMessage(error, "Unable to load products. Check backend connection.")
-    );
   }
-}
 
   // CART
-  
-async function loadBackendCart() {
-  try {
-    const response = await getCart();
+  async function loadBackendCart() {
+    try {
+      const response = await getCart();
 
-    const cartItems = Array.isArray(response)
-      ? response
-      : Array.isArray(response?.items)
-      ? response.items
-      : Array.isArray(response?.data)
-      ? response.data
-      : Array.isArray(response?.data?.items)
-      ? response.data.items
-      : [];
+      const cartItems = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.items)
+        ? response.items
+        : Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.data?.items)
+        ? response.data.items
+        : [];
 
-    // Use already-loaded products first.
-    let catalog = products;
+      let catalog = products;
 
-    // Fetch product details if stock is missing from cart response.
-    const needsStockLookup = cartItems.some(
-      (item) => item.product?.stock == null && item.stock == null
-    );
+      const needsStockLookup = cartItems.some(
+        (item) => item.product?.stock == null && item.stock == null
+      );
 
-    if (needsStockLookup) {
-      try {
-        const productsResponse = await getProducts();
+      if (needsStockLookup) {
+        try {
+          const productsResponse = await getProducts();
 
-        catalog = Array.isArray(productsResponse)
-          ? productsResponse
-          : Array.isArray(productsResponse?.data)
-          ? productsResponse.data
-          : Array.isArray(productsResponse?.products)
-          ? productsResponse.products
-          : Array.isArray(productsResponse?.items)
-          ? productsResponse.items
-          : Array.isArray(productsResponse?.data?.products)
-          ? productsResponse.data.products
-          : catalog;
-      } catch (error) {
-        console.error("Could not fetch product stock:", error);
+          catalog = Array.isArray(productsResponse)
+            ? productsResponse
+            : Array.isArray(productsResponse?.data)
+            ? productsResponse.data
+            : Array.isArray(productsResponse?.products)
+            ? productsResponse.products
+            : Array.isArray(productsResponse?.items)
+            ? productsResponse.items
+            : Array.isArray(productsResponse?.data?.products)
+            ? productsResponse.data.products
+            : catalog;
+        } catch (error) {
+          console.error("Could not fetch product stock:", error);
+        }
       }
+
+      const items = cartItems.map((item) => {
+        const product = item.product || {};
+
+        const productId = Number(product.id ?? item.product_id);
+
+        const catalogProduct = catalog.find(
+          (p) => Number(p.id) === productId
+        );
+
+        const mergedProduct = {
+          ...catalogProduct,
+          ...product,
+        };
+
+        const visual = getProductVisual(mergedProduct);
+
+        const availableStock =
+          product.stock ??
+          catalogProduct?.stock ??
+          item.stock ??
+          0;
+
+        const price = Number(
+          product.price ?? catalogProduct?.price ?? 0
+        );
+
+        const quantity = Number(item.quantity || 0);
+
+        return {
+          id: productId,
+          cartItemId: item.id,
+          name: product.name || catalogProduct?.name || "Product",
+          category:
+            product.category || catalogProduct?.category || "Other",
+          price,
+          quantity,
+          stock: Number(availableStock),
+          emoji: product.emoji || catalogProduct?.emoji || visual.emoji,
+          color: product.color || catalogProduct?.color || visual.color,
+          subtotal: Number(item.subtotal ?? price * quantity),
+        };
+      });
+
+      console.log("Updated cart with stock:", items);
+      setCart(items);
+    } catch (error) {
+      console.error("Cart loading failed:", error);
+      notify("Unable to load your cart. Please try again.");
     }
-
-    const items = cartItems.map((item) => {
-      const product = item.product || {};
-
-      const productId = Number(
-        product.id ?? item.product_id
-      );
-
-      const catalogProduct = catalog.find(
-        (p) => Number(p.id) === productId
-      );
-
-      const mergedProduct = {
-        ...catalogProduct,
-        ...product,
-      };
-
-      const visual = getProductVisual(mergedProduct);
-
-      const availableStock =
-        product.stock ??
-        catalogProduct?.stock ??
-        item.stock ??
-        0;
-
-      const price = Number(
-        product.price ?? catalogProduct?.price ?? 0
-      );
-
-      const quantity = Number(item.quantity || 0);
-
-      return {
-        id: productId,
-        cartItemId: item.id,
-        name: product.name || catalogProduct?.name || "Product",
-        category:
-          product.category || catalogProduct?.category || "Other",
-        price,
-        quantity,
-        stock: Number(availableStock),
-        emoji: visual.emoji,
-        color: visual.color,
-        subtotal: Number(
-          item.subtotal ?? price * quantity
-        ),
-      };
-    });
-
-    console.log("Updated cart with stock:", items);
-
-    setCart(items);
-  } catch (error) {
-    console.error("Cart loading failed:", error);
-    notify("Unable to load your cart. Please try again.");
   }
-}
-
 
   // WISHLIST
   async function loadBackendWishlist() {
@@ -410,7 +479,11 @@ async function loadBackendCart() {
 
       const items = Array.isArray(response)
         ? response
-        : response?.items || response?.data?.items || [];
+        : Array.isArray(response?.items)
+        ? response.items
+        : Array.isArray(response?.data?.items)
+        ? response.data.items
+        : [];
 
       const productIds = items
         .map((item) => item.product?.id ?? item.product_id)
@@ -429,6 +502,89 @@ async function loadBackendCart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // CUSTOMER ORDER TRACKING
+  async function loadMyOrders() {
+    if (!currentUser) {
+      setMyOrders([]);
+      return;
+    }
+
+    try {
+      setOrdersLoading(true);
+
+      const response = await getMyOrders();
+
+      const orders = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.items)
+        ? response.items
+        : Array.isArray(response?.orders)
+        ? response.orders
+        : Array.isArray(response?.data)
+        ? response.data
+        : [];
+
+      setMyOrders(orders);
+    } catch (error) {
+      console.error("Unable to load customer orders:", error);
+
+      setMyOrders([]);
+      notify(getErrorMessage(error, "Unable to load your orders."));
+    } finally {
+      setOrdersLoading(false);
+    }
+  }
+
+  // Open an order and fetch its latest details.
+  async function handleTrackOrder(orderId) {
+    try {
+      setOrderDetailsLoading(true);
+      setSelectedOrder(null);
+
+      const order = await getOrderById(orderId);
+
+      setSelectedOrder(order);
+    } catch (error) {
+      console.error("Order tracking failed:", error);
+
+      notify(
+        getErrorMessage(error, "Unable to load order details.")
+      );
+    } finally {
+      setOrderDetailsLoading(false);
+    }
+  }
+
+  // Cancel an eligible customer order.
+  async function handleCancelOrder(orderId) {
+    if (!window.confirm("Are you sure you want to cancel this order?")) {
+      return;
+    }
+
+    try {
+      setCancellingOrderId(orderId);
+
+      await cancelOrder(orderId);
+
+      await loadMyOrders();
+
+      if (selectedOrder?.id === orderId) {
+        const updatedOrder = await getOrderById(orderId);
+        setSelectedOrder(updatedOrder);
+      }
+
+      notify("Order cancellation request completed.");
+    } catch (error) {
+      console.error("Order cancellation failed:", error);
+
+      notify(
+        getErrorMessage(error, "Unable to cancel this order.")
+      );
+    } finally {
+      setCancellingOrderId(null);
+    }
+  }
+
   // RESTORE SESSION
   useEffect(() => {
     async function restoreSession() {
@@ -443,13 +599,19 @@ async function loadBackendCart() {
         const user = await getCurrentUser();
         setCurrentUser(user);
 
-        await Promise.all([loadBackendCart(), loadBackendWishlist()]);
+        await Promise.all([
+          loadBackendCart(),
+          loadBackendWishlist(),
+        ]);
       } catch (error) {
         console.error("Session restoration failed:", error);
+
         logoutUser();
         setCurrentUser(null);
         setCart([]);
         setWishlist([]);
+        setMyOrders([]);
+        setSelectedOrder(null);
       } finally {
         setAuthLoading(false);
       }
@@ -469,21 +631,25 @@ async function loadBackendCart() {
 
       const matchesSearch =
         product.name.toLowerCase().includes(searchTerm) ||
-        String(product.category || "").toLowerCase().includes(searchTerm);
+        String(product.category || "")
+          .toLowerCase()
+          .includes(searchTerm);
 
       return matchesCategory && matchesSearch;
     });
   }, [products, category, search]);
 
   // CART CALCULATIONS
-  const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
+  const cartCount = cart.reduce(
+    (total, item) => total + item.quantity,
+    0
+  );
 
   const cartTotal = cart.reduce(
     (total, item) => total + item.price * item.quantity,
     0
   );
 
-  // An item is a problem if it is sold out or the quantity exceeds stock.
   const hasOutOfStockItems = cart.some(
     (item) => item.stock <= 0 || item.quantity > item.stock
   );
@@ -510,18 +676,23 @@ async function loadBackendCart() {
     try {
       await addToCartAPI(product.id, 1);
       await loadBackendCart();
+
       notify("Product added to your bag successfully!");
-      setSelectedProduct(null); // avoid modal + cart panel stacking
+      setSelectedProduct(null);
       setActivePanel("cart");
     } catch (error) {
       console.error("Add to cart error:", error);
-      notify(getErrorMessage(error, "Could not add product to cart."));
+      notify(
+        getErrorMessage(error, "Could not add product to cart.")
+      );
     }
   }
 
   // CHANGE CART QUANTITY
   async function changeQuantity(cartItemId, amount) {
-    const item = cart.find((product) => product.cartItemId === cartItemId);
+    const item = cart.find(
+      (product) => product.cartItemId === cartItemId
+    );
 
     if (!item) return;
 
@@ -542,7 +713,9 @@ async function loadBackendCart() {
       await loadBackendCart();
     } catch (error) {
       console.error("Cart update error:", error);
-      notify(getErrorMessage(error, "Could not update your cart."));
+      notify(
+        getErrorMessage(error, "Could not update your cart.")
+      );
     }
   }
 
@@ -554,7 +727,9 @@ async function loadBackendCart() {
       notify("Product removed from cart.");
     } catch (error) {
       console.error("Remove cart item error:", error);
-      notify(getErrorMessage(error, "Could not remove this product."));
+      notify(
+        getErrorMessage(error, "Could not remove this product.")
+      );
     }
   }
 
@@ -577,18 +752,28 @@ async function loadBackendCart() {
 
       if (alreadyInWishlist) {
         await removeFromWishlist(id);
-        setWishlist((current) => current.filter((item) => item !== id));
+
+        setWishlist((current) =>
+          current.filter((item) => item !== id)
+        );
+
         notify("Removed from wishlist.");
       } else {
         await addToWishlist(id);
+
         setWishlist((current) =>
           current.includes(id) ? current : [...current, id]
         );
+
         notify("Added to wishlist.");
       }
     } catch (error) {
       console.error("Wishlist update failed:", error);
-      notify(getErrorMessage(error, "Unable to update your wishlist."));
+
+      notify(
+        getErrorMessage(error, "Unable to update your wishlist.")
+      );
+
       await loadBackendWishlist();
     } finally {
       setWishlistUpdating(false);
@@ -661,25 +846,14 @@ async function loadBackendCart() {
 
     setReviews((previous) => ({
       ...previous,
-      [key]: (previous[key] || []).filter((review) => review.id !== reviewId),
+      [key]: (previous[key] || []).filter(
+        (review) => review.id !== reviewId
+      ),
     }));
 
     notify("Review deleted.");
   }
 
-  // PRODUCT RECOMMENDATIONS
-  function getRecommendations(product) {
-    if (!product) return [];
-
-    return products
-      .filter(
-        (item) =>
-          item.id !== product.id && item.category === product.category
-      )
-      .slice(0, 4);
-  }
-
-  
   // CHECKOUT
   function handleCheckout() {
     if (!currentUser) {
@@ -701,6 +875,7 @@ async function loadBackendCart() {
     setActivePanel("");
     setPaymentMethod("cod");
     setPage("shipping");
+
     window.scrollTo({ top: 0 });
 
     setShipping((previous) => ({
@@ -722,6 +897,7 @@ async function loadBackendCart() {
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.onload = () => resolve(true);
       script.onerror = () => resolve(false);
+
       document.body.appendChild(script);
     });
 
@@ -764,7 +940,6 @@ async function loadBackendCart() {
       return;
     }
 
-    // Preserve the existing COD backend address format.
     const address = [
       shipping.full_name.trim(),
       shipping.phone.trim(),
@@ -790,8 +965,10 @@ async function loadBackendCart() {
 
         setPlacedOrder(order);
         await loadBackendCart();
+
         setPage("confirmation");
         window.scrollTo({ top: 0 });
+
         return;
       }
 
@@ -802,9 +979,12 @@ async function loadBackendCart() {
         throw new Error("Unable to load Razorpay Checkout.");
       }
 
+      const apiBaseUrl =
+        import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
       // CREATE PAYMENT ORDER
       const createResponse = await fetch(
-        `${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/payments/create-order`,
+        `${apiBaseUrl}/payments/create-order`,
         {
           method: "POST",
           headers: {
@@ -856,7 +1036,7 @@ async function loadBackendCart() {
           try {
             // VERIFY PAYMENT ON BACKEND
             const verifyResponse = await fetch(
-              `${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/payments/verify`,
+              `${apiBaseUrl}/payments/verify`,
               {
                 method: "POST",
                 headers: {
@@ -864,9 +1044,12 @@ async function loadBackendCart() {
                   Authorization: `Bearer ${localStorage.getItem("access_token")}`,
                 },
                 body: JSON.stringify({
-                  razorpay_order_id: paymentResponse.razorpay_order_id,
-                  razorpay_payment_id: paymentResponse.razorpay_payment_id,
-                  razorpay_signature: paymentResponse.razorpay_signature,
+                  razorpay_order_id:
+                    paymentResponse.razorpay_order_id,
+                  razorpay_payment_id:
+                    paymentResponse.razorpay_payment_id,
+                  razorpay_signature:
+                    paymentResponse.razorpay_signature,
                 }),
               }
             );
@@ -886,7 +1069,9 @@ async function loadBackendCart() {
             }
 
             setPlacedOrder(verification.order);
+
             await loadBackendCart();
+
             setPage("confirmation");
             window.scrollTo({ top: 0 });
           } catch (error) {
@@ -909,6 +1094,7 @@ async function loadBackendCart() {
 
       razorpay.on("payment.failed", (response) => {
         setShippingLoading(false);
+
         notify(
           response.error?.description ||
             "Payment failed. Please try again."
@@ -918,9 +1104,14 @@ async function loadBackendCart() {
       razorpay.open();
     } catch (error) {
       console.error("Order/payment error:", error);
+
       notify(
-        getErrorMessage(error, error.message || "Unable to process your order.")
+        getErrorMessage(
+          error,
+          error.message || "Unable to process your order."
+        )
       );
+
       setShippingLoading(false);
     }
   }
@@ -951,7 +1142,6 @@ async function loadBackendCart() {
       const { name } = event.target;
       let { value } = event.target;
 
-      // Phone and PIN code accept digits only.
       if (name === "phone" || name === "pincode") {
         value = value.replace(/\D/g, "");
       }
@@ -1113,7 +1303,9 @@ async function loadBackendCart() {
                   <span className="payment-option-content">
                     <strong>Pay Online</strong>
                     <small>Secure payment through Razorpay.</small>
-                    <small>UPI · Credit Card · Debit Card · Net Banking</small>
+                    <small>
+                      UPI · Credit Card · Debit Card · Net Banking
+                    </small>
                   </span>
 
                   <strong className="razorpay-brand">Razorpay</strong>
@@ -1155,12 +1347,17 @@ async function loadBackendCart() {
             <h2>Order Summary</h2>
 
             {cart.map((item) => (
-              <div className="shipping-summary-item" key={item.cartItemId}>
+              <div
+                className="shipping-summary-item"
+                key={item.cartItemId}
+              >
                 <span>
                   {item.name} × {item.quantity}
                 </span>
 
-                <strong>{formatPrice(item.price * item.quantity)}</strong>
+                <strong>
+                  {formatPrice(item.price * item.quantity)}
+                </strong>
               </div>
             ))}
 
@@ -1228,32 +1425,11 @@ async function loadBackendCart() {
   // MAIN SHOP PAGE
   return (
     <div className="store">
-
       <header className="header">
         <div className="top-navbar">
           <a href="#home" className="brand">
             Shop<span>Sphere...</span>
           </a>
-
-          {/* <nav className={mobileMenu ? "navigation open" : "navigation"}>
-            <a href="#home" onClick={() => setMobileMenu(false)}>
-              Home
-            </a>
-
-            <a
-              href="#shop"
-              onClick={(event) => {
-                event.preventDefault();
-                scrollToProducts();
-              }}
-            >
-              Shop
-            </a>
-
-            <a href="#benefits" onClick={() => setMobileMenu(false)}>
-              Why us
-            </a>
-          </nav> */}
 
           <button
             className="mobile-toggle"
@@ -1291,7 +1467,9 @@ async function loadBackendCart() {
                 className="category-link"
               >
                 {item}
-                {item === "STUDIO" && <span className="new-label">NEW</span>}
+                {item === "STUDIO" && (
+                  <span className="new-label">NEW</span>
+                )}
               </a>
             ))}
           </nav>
@@ -1305,8 +1483,11 @@ async function loadBackendCart() {
                 value={search}
                 onChange={(event) => {
                   const value = event.target.value;
-                  // Scroll only when the user starts typing, not on every key.
-                  if (!search && value) scrollToProducts();
+
+                  if (!search && value) {
+                    scrollToProducts();
+                  }
+
                   setSearch(value);
                 }}
               />
@@ -1337,10 +1518,12 @@ async function loadBackendCart() {
             >
               <span className="nav-icon-wrapper">
                 <Heart size={22} />
+
                 {wishlist.length > 0 && (
                   <span className="count">{wishlist.length}</span>
                 )}
               </span>
+
               <span>Wishlist</span>
             </button>
 
@@ -1351,8 +1534,12 @@ async function loadBackendCart() {
             >
               <span className="nav-icon-wrapper">
                 <ShoppingBag size={22} />
-                {cartCount > 0 && <span className="count">{cartCount}</span>}
+
+                {cartCount > 0 && (
+                  <span className="count">{cartCount}</span>
+                )}
               </span>
+
               <span>Bag</span>
             </button>
           </div>
@@ -1374,7 +1561,10 @@ async function loadBackendCart() {
               comfort and quality into your everyday life.
             </p>
 
-            <button className="primary-button" onClick={scrollToProducts}>
+            <button
+              className="primary-button"
+              onClick={scrollToProducts}
+            >
               Explore collection <ArrowRight size={18} />
             </button>
 
@@ -1388,12 +1578,15 @@ async function loadBackendCart() {
               <span>🛍️</span>
             </div>
 
-            <div className="hero-float">YOUR STYLE, YOUR WAY ✨</div>
+            <div className="hero-float">
+              YOUR STYLE, YOUR WAY ✨
+            </div>
           </div>
         </section>
+
         <div className="announcement">
-        Free delivery on orders above ₹999 | Shop the latest collection
-      </div>
+          Free delivery on orders above ₹999 | Shop the latest collection
+        </div>
 
         {/* BENEFITS */}
         <section className="benefits" id="benefits">
@@ -1440,7 +1633,9 @@ async function loadBackendCart() {
             {categories.map((item) => (
               <button
                 key={item}
-                className={category === item ? "category active" : "category"}
+                className={
+                  category === item ? "category active" : "category"
+                }
                 onClick={() => setCategory(item)}
               >
                 {item}
@@ -1452,7 +1647,9 @@ async function loadBackendCart() {
           <div className="product-grid">
             {filteredProducts.map((product) => {
               const productRating = getProductRating(product);
-              const inWishlist = wishlist.includes(Number(product.id));
+              const inWishlist = wishlist.includes(
+                Number(product.id)
+              );
 
               return (
                 <article className="product-card" key={product.id}>
@@ -1460,7 +1657,9 @@ async function loadBackendCart() {
                     className="product-image"
                     style={{ backgroundColor: product.color }}
                   >
-                    <span className="product-emoji">{product.emoji}</span>
+                    <span className="product-emoji">
+                      {product.emoji}
+                    </span>
 
                     {product.oldPrice > product.price && (
                       <span className="sale">
@@ -1516,7 +1715,9 @@ async function loadBackendCart() {
                       disabled={product.stock <= 0 || authLoading}
                     >
                       <ShoppingBag size={18} />
-                      {product.stock <= 0 ? "Out of stock" : "Add to cart"}
+                      {product.stock <= 0
+                        ? "Out of stock"
+                        : "Add to cart"}
                     </button>
 
                     <button
@@ -1566,9 +1767,13 @@ async function loadBackendCart() {
 
       {/* PRODUCT DETAILS, REVIEWS AND RECOMMENDATIONS */}
       {selectedProduct && (
-        <div className="overlay modal-overlay" onClick={closeProductDetails}>
+        <div
+          className="overlay modal-overlay"
+          onClick={closeProductDetails}
+        >
           <div
             className="product-modal"
+            ref={productModalRef}
             onClick={(event) => event.stopPropagation()}
           >
             <button
@@ -1581,25 +1786,37 @@ async function loadBackendCart() {
 
             <div
               className="product-image modal-image"
-              style={{ backgroundColor: selectedProduct.color }}
+              style={{
+                backgroundColor: selectedProduct.color,
+              }}
             >
-              <span className="product-emoji">{selectedProduct.emoji}</span>
+              <span className="product-emoji">
+                {selectedProduct.emoji}
+              </span>
             </div>
 
-            <span className="eyebrow">{selectedProduct.category}</span>
+            <span className="eyebrow">
+              {selectedProduct.category}
+            </span>
 
             <h2>{selectedProduct.name}</h2>
 
             <div className="price-row">
-              <strong>{formatPrice(selectedProduct.price)}</strong>
+              <strong>
+                {formatPrice(selectedProduct.price)}
+              </strong>
+
               {selectedProduct.oldPrice > selectedProduct.price && (
-                <del>{formatPrice(selectedProduct.oldPrice)}</del>
+                <del>
+                  {formatPrice(selectedProduct.oldPrice)}
+                </del>
               )}
             </div>
 
             <div className="rating">
               <Star size={17} fill="currentColor" />
               {getProductRating(selectedProduct).rating.toFixed(1)}
+
               <span>
                 ({getProductReviews(selectedProduct.id).length} reviews)
               </span>
@@ -1625,8 +1842,10 @@ async function loadBackendCart() {
               Add to cart
             </button>
 
+            {/* CUSTOMER REVIEWS */}
             <div className="product-reviews">
               <span className="eyebrow">CUSTOMER FEEDBACK</span>
+
               <h3>
                 <MessageCircle size={19} />
                 Customer Reviews
@@ -1645,18 +1864,26 @@ async function loadBackendCart() {
                     >
                       <Star
                         size={24}
-                        fill={rating <= reviewRating ? "currentColor" : "none"}
+                        fill={
+                          rating <= reviewRating
+                            ? "currentColor"
+                            : "none"
+                        }
                       />
                     </button>
                   ))}
                 </div>
 
-                <label htmlFor="reviewText">Write your review</label>
+                <label htmlFor="reviewText">
+                  Write your review
+                </label>
 
                 <textarea
                   id="reviewText"
                   value={reviewText}
-                  onChange={(event) => setReviewText(event.target.value)}
+                  onChange={(event) =>
+                    setReviewText(event.target.value)
+                  }
                   placeholder="Share your experience with this product..."
                   rows={4}
                   maxLength={1000}
@@ -1676,15 +1903,20 @@ async function loadBackendCart() {
                 {getProductReviews(selectedProduct.id).length === 0 ? (
                   <div className="panel-empty">
                     <MessageCircle size={30} />
-                    <p>No reviews yet. Be the first to review!</p>
+                    <p>
+                      No reviews yet. Be the first to review!
+                    </p>
                   </div>
                 ) : (
                   getProductReviews(selectedProduct.id).map((review) => (
                     <div className="review-item" key={review.id}>
                       <div className="review-heading">
                         <strong>{review.user}</strong>
+
                         <span>
-                          {new Date(review.date).toLocaleDateString("en-IN")}
+                          {new Date(review.date).toLocaleDateString(
+                            "en-IN"
+                          )}
                         </span>
                       </div>
 
@@ -1693,7 +1925,11 @@ async function loadBackendCart() {
                           <Star
                             key={star}
                             size={15}
-                            fill={star <= review.rating ? "currentColor" : "none"}
+                            fill={
+                              star <= review.rating
+                                ? "currentColor"
+                                : "none"
+                            }
                           />
                         ))}
                       </div>
@@ -1730,7 +1966,9 @@ async function loadBackendCart() {
                   >
                     <div
                       className="recommendation-image"
-                      style={{ backgroundColor: product.color }}
+                      style={{
+                        backgroundColor: product.color,
+                      }}
                     >
                       <span>{product.emoji}</span>
                     </div>
@@ -1751,30 +1989,15 @@ async function loadBackendCart() {
 
       {/* SIDE PANEL */}
       {activePanel && (
-        <div className="overlay" onClick={() => setActivePanel("")}>
+        <div
+          className="overlay"
+          onClick={() => setActivePanel("")}
+        >
           <aside
             className="side-panel"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="panel-heading">
-              {/* <h2>
-                {activePanel === "cart"
-                  ? "Your Shopping Cart"
-                  : activePanel === "wishlist"
-                  ? "Your Wishlist"
-                  : currentUser
-                  ? "Your Profile"
-                  : "Welcome to ShopSphere"}
-              </h2> */}
-
-              {/* <button
-                className="close-button"
-                onClick={() => setActivePanel("")}
-                aria-label="Close panel"
-              >
-                <X />
-              </button> */}
-            </div>
+            <div className="panel-heading"></div>
 
             {/* CART */}
             {activePanel === "cart" && (
@@ -1799,7 +2022,10 @@ async function loadBackendCart() {
                   <>
                     <div className="panel-items">
                       {cart.map((item) => (
-                        <div className="cart-item" key={item.cartItemId}>
+                        <div
+                          className="cart-item"
+                          key={item.cartItemId}
+                        >
                           <div
                             className="cart-emoji"
                             style={{ background: item.color }}
@@ -1861,7 +2087,9 @@ async function loadBackendCart() {
                         <strong>{formatPrice(cartTotal)}</strong>
                       </div>
 
-                      <p>Shipping and taxes calculated at checkout.</p>
+                      <p>
+                        Shipping and taxes calculated at checkout.
+                      </p>
 
                       <button
                         className="primary-button checkout-button"
@@ -1889,16 +2117,35 @@ async function loadBackendCart() {
                   <h3>{currentUser.full_name}</h3>
                   <p>{currentUser.email}</p>
 
-                  <span className="profile-role">{currentUser.role}</span>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={async () => {
+                      setSelectedOrder(null);
+                      setActivePanel("orders");
+                      await loadMyOrders();
+                    }}
+                  >
+                    <Truck size={18} />
+                    My Orders / Track Order
+                  </button>
+
+                  <span className="profile-role">
+                    {currentUser.role}
+                  </span>
 
                   <button
                     className="logout-button"
                     onClick={() => {
                       logoutUser();
+
                       setCurrentUser(null);
                       setCart([]);
                       setWishlist([]);
+                      setMyOrders([]);
+                      setSelectedOrder(null);
                       setActivePanel("");
+
                       notify("You have been logged out.");
                     }}
                   >
@@ -1920,6 +2167,185 @@ async function loadBackendCart() {
                 />
               ))}
 
+            {/* CUSTOMER ORDER TRACKING */}
+            {activePanel === "orders" && (
+              <div className="orders-panel">
+                <div className="panel-heading">
+                  <h2>My Orders</h2>
+
+                  <button
+                    type="button"
+                    className="close-button"
+                    onClick={() => {
+                      setActivePanel("");
+                      setSelectedOrder(null);
+                    }}
+                  >
+                    <X />
+                  </button>
+                </div>
+
+                {ordersLoading ? (
+                  <div className="panel-empty">
+                    <p>Loading your orders...</p>
+                  </div>
+                ) : selectedOrder ? (
+                  <div className="order-detail">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setSelectedOrder(null)}
+                    >
+                      ← Back to My Orders
+                    </button>
+
+                    <h3>Order #{selectedOrder.id}</h3>
+
+                    <p>
+                      Placed on{" "}
+                      {selectedOrder.created_at
+                        ? new Date(
+                            selectedOrder.created_at
+                          ).toLocaleDateString("en-IN")
+                        : "Date unavailable"}
+                    </p>
+
+                    <OrderTimeline status={selectedOrder.status} />
+
+                    <div className="order-detail-info">
+                      <p>
+                        <strong>Order Status:</strong>{" "}
+                        {selectedOrder.status}
+                      </p>
+
+                      <p>
+                        <strong>Payment Status:</strong>{" "}
+                        {selectedOrder.payment_status ||
+                          "Not available"}
+                      </p>
+
+                      <p>
+                        <strong>Payment Method:</strong>{" "}
+                        {selectedOrder.payment_method ||
+                          "Not available"}
+                      </p>
+
+                      <p>
+                        <strong>Shipping Address:</strong>{" "}
+                        {selectedOrder.shipping_address}
+                      </p>
+                    </div>
+
+                    <h4>Ordered Products</h4>
+
+                    {(selectedOrder.items || []).map((item) => (
+                      <div
+                        className="order-product-item"
+                        key={item.id}
+                      >
+                        <div>
+                          <strong>
+                            {item.product_name || "Product"}
+                          </strong>
+
+                          <p>Quantity: {item.quantity}</p>
+                        </div>
+
+                        <strong>
+                          {formatPrice(
+                            item.subtotal ??
+                              item.price * item.quantity
+                          )}
+                        </strong>
+                      </div>
+                    ))}
+
+                    <div className="order-total">
+                      <span>Total Amount</span>
+
+                      <strong>
+                        {formatPrice(selectedOrder.total_amount)}
+                      </strong>
+                    </div>
+
+                    {["pending", "processing"].includes(
+                      String(selectedOrder.status || "").toLowerCase()
+                    ) && (
+                      <button
+                        type="button"
+                        className="cancel-order-button"
+                        disabled={
+                          cancellingOrderId === selectedOrder.id
+                        }
+                        onClick={() =>
+                          handleCancelOrder(selectedOrder.id)
+                        }
+                      >
+                        {cancellingOrderId === selectedOrder.id
+                          ? "Cancelling..."
+                          : "Cancel Order"}
+                      </button>
+                    )}
+                  </div>
+                ) : orderDetailsLoading ? (
+                  <div className="panel-empty">
+                    <p>Loading order details...</p>
+                  </div>
+                ) : myOrders.length === 0 ? (
+                  <div className="panel-empty">
+                    <ShoppingBag size={42} />
+                    <h3>No orders yet</h3>
+                    <p>Your placed orders will appear here.</p>
+                  </div>
+                ) : (
+                  <div className="my-orders-list">
+                    {myOrders.map((order) => (
+                      <div
+                        className="my-order-card"
+                        key={order.id}
+                      >
+                        <div className="my-order-header">
+                          <strong>Order #{order.id}</strong>
+
+                          <span
+                            className={`order-status ${String(
+                              order.status || ""
+                            ).toLowerCase()}`}
+                          >
+                            {order.status}
+                          </span>
+                        </div>
+
+                        <p>
+                          {order.created_at
+                            ? new Date(
+                                order.created_at
+                              ).toLocaleDateString("en-IN")
+                            : "Date unavailable"}
+                        </p>
+
+                        <div className="my-order-footer">
+                          <strong>
+                            {formatPrice(order.total_amount)}
+                          </strong>
+
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() =>
+                              handleTrackOrder(order.id)
+                            }
+                          >
+                            Track Order <ArrowRight size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* WISHLIST */}
             {activePanel === "wishlist" && (
               <div className="panel-items">
@@ -1937,7 +2363,7 @@ async function loadBackendCart() {
                     </button>
                   </div>
                 ) : wishlist.length === 0 ? (
-                  <div className="panel-empty">
+                  <div className="panel-emptyy">
                     <Heart size={42} />
                     <h3>Your wishlist is empty</h3>
                     <p>Save products you love here.</p>
@@ -1948,7 +2374,10 @@ async function loadBackendCart() {
                       wishlist.includes(Number(product.id))
                     )
                     .map((product) => (
-                      <div className="cart-item" key={product.id}>
+                      <div
+                        className="cart-item"
+                        key={product.id}
+                      >
                         <div
                           className="cart-emoji"
                           style={{ background: product.color }}
@@ -1989,7 +2418,9 @@ async function loadBackendCart() {
       )}
 
       {/* NOTIFICATION */}
-      {notification && <div className="app-notification">{notification}</div>}
+      {notification && (
+        <div className="app-notification">{notification}</div>
+      )}
     </div>
   );
 }
