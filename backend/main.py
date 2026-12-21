@@ -46,8 +46,7 @@ default_origins = [
     "http://localhost:5174",
     "http://127.0.0.1:5174",
     "https://shop-sphere-ecommerce-website.vercel.app",
-    "https://shop-sphere-ecommerce-website-8ea4.vercel.app"
-]
+    "https://shop-sphere-ecommerce-website-8ea4.vercel.app"]
 
 frontend_urls = os.getenv("https://shop-sphere-ecommerce-website-8ea4.vercel.app", "")
 
