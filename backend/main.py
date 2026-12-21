@@ -40,29 +40,32 @@ app = FastAPI(
 
 
 # CORS configuration.
+
+# CORS configuration
+
 default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:5174",
     "http://127.0.0.1:5174",
     "https://shop-sphere-ecommerce-website.vercel.app",
-    "https://shop-sphere-ecommerce-website-8ea4.vercel.app"]
+    "https://shop-sphere-ecommerce-website-8ea4.vercel.app",
+]
 
-frontend_urls = os.getenv("https://shop-sphere-ecommerce-website-8ea4.vercel.app", "")
+frontend_urls = os.getenv("FRONTEND_URLS", "")
 
 allowed_origins = (
-    [url.strip() for url in frontend_urls.split(",") if url.strip()]
+    [url.strip().rstrip("/") for url in frontend_urls.split(",") if url.strip()]
     if frontend_urls
     else default_origins
 )
-
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
 

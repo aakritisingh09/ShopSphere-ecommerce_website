@@ -4,7 +4,7 @@ import API from "./axios";
 // Get all products
 export const getProducts = async (params = {}) => {
   try {
-    const response = await API.get("/products", { params });
+    const response = await API.get("/products/", { params });
 
     console.log("Products API response:", response.data);
 
@@ -32,7 +32,7 @@ export const getProductById = async (productId) => {
 
 // Create product
 export const createProduct = async (productData) => {
-  const response = await API.post("/products", productData);
+  const response = await API.post("/products/", productData);
   return response.data;
 };
 
