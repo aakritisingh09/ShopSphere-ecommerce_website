@@ -1,7 +1,7 @@
 
 from decimal import Decimal
 from typing import Literal
-
+from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
@@ -43,7 +43,12 @@ class OrderResponse(BaseModel):
     payment_status: str
     payment_method: str | None = None
     shipping_address: str
+    created_at: datetime
+    
     items: list[OrderItemResponse]
+    
+    customer_name: str | None=None
+    cutomer_email: str | None=None
 
     model_config = ConfigDict(from_attributes=True)
 

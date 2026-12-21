@@ -395,11 +395,71 @@ def update_order_status(
     except SQLAlchemyError as exc:
         db.rollback()
         
-        print("\n========== CHECKOUT DATABASE ERROR ==========")
+        print("\n========== ADMIN ORDER STATUS ERROR ==========")
         print(repr(exc))
         print("=============================================\n")
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database error while placing your order."
+            detail="Database error while updating order status."
         )
+# ADMIN-GET ALL CUSTOMER ORDER
+@router.get(
+    "/admin/all",
+    response_model=list[OrderResponse]
+)
+def get_all_orders(
+    order_status: str | None= None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin)
+):
+    query = (
+        db.query(Order)
+        .options(joinedload(Order.items))
+    )
+    
+    if order_status:
+        order_status = order_status.strip().lower()
+        if order_status not in ALLOWED_ORDER_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid order status."
+            )
+            
+        query = query.filter(Order.status == order_status)
+    orders =(
+        query
+        .order_by(Order.created_at.desc())
+        .all
+    )
+    return orders
+
+# ADMIN : get all customer orders 
+@router.get("/admin/all", response_model = list[OrderResponse])
+def get_all_orders(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin)
+):
+    orders = (
+        db.query(Order)
+        .options(
+            joinedload(Order.items),
+            joinedload(Order.user)
+        )
+        .order_by(Order.created_at.desc())
+        .all()
+    )
+    return [
+        OrderResponse(
+            id=order.id,
+            total_amount=order.total_amount,
+            status=order.status,
+            payment_status=order.payment_status,
+            payment_method=order.shipping_address,
+            created_at=order.created_at,
+            items=order.created_at,
+            customer_name=order.user.full_name if order.user else None,
+            customer_email=order.user.email if order.user else None
+        )
+        for order in orders
+    ]

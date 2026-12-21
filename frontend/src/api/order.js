@@ -20,26 +20,6 @@ export const checkoutOrder = async (shippingAddress) => {
 
   return response.data;
 };
-
-
-// Get all logged-in user's orders.
-export const getMyOrders = async () => {
-  const response = await API.get("/orders/my-orders");
-  return response.data;
-};
-
-
-// Get a specific order.
-export const getOrderById = async (orderId) => {
-  if (!Number.isInteger(orderId) || orderId <= 0) {
-    throw new Error("Invalid order ID.");
-  }
-
-  const response = await API.get(`/orders/${orderId}`);
-  return response.data;
-};
-
-
 // Cancel an order.
 export const cancelOrder = async (orderId) => {
   if (!Number.isInteger(orderId) || orderId <= 0) {
@@ -76,5 +56,25 @@ export const updateOrderStatus = async (orderId, newStatus) => {
     { status: newStatus }
   );
 
+  return response.data;
+};
+
+// Get all orders belonging to the logged-in customer.
+export const getMyOrders = async () => {
+  const response = await API.get("/orders/my-orders");
+  return response.data;
+};
+
+// Get a specific order belonging to the logged-in customer.
+export const getOrderById = async (orderId) => {
+  const response = await API.get(`/orders/${orderId}`);
+  return response.data;
+};
+
+// Admin: fetch all customer orders.
+export const getAllOrders = async (orderStatus = "") => {
+  const response = await API.get("/orders/admin/all", {
+    params: orderStatus ? { order_status: orderStatus } : {},
+  });
   return response.data;
 };

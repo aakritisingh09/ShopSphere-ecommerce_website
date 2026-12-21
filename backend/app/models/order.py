@@ -13,8 +13,6 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.database import Base
-
-
 class Order(Base):
     __tablename__ = "orders"
 
