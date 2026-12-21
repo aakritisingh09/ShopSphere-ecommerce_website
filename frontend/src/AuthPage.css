@@ -7,7 +7,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 70px 18px;
+  padding: 90px 28px;
   box-sizing: border-box;
   background:
     radial-gradient(circle at 15% 15%, #b1b4ef 0, transparent 32%),
@@ -44,7 +44,7 @@
 /* MAIN CARD */
 .auth-card {
   margin:0;
-  /* padding-bottom: 0; */
+  padding-bottom: 0;
   position: relative;
   z-index: 1;
   width: 100%;
@@ -61,8 +61,8 @@
 .auth-back {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-bottom:0px;
+  gap: 12px;
+  margin-bottom:6px;
   padding: 0;
   border: none;
   background: transparent;
@@ -78,6 +78,7 @@
 /* BRAND */
 .auth-brand {
   color: #173d32;
+  margin-bottom: 6px;
   font-size: 28px;
   font-weight: 850;
   letter-spacing: -1.5px;

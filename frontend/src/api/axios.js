@@ -8,6 +8,8 @@ const API = axios.create({
   },
 });
 
+
+// Attach JWT token to outgoing requests.
 API.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("access_token");
@@ -19,6 +21,25 @@ API.interceptors.request.use(
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+
+// Handle API responses and authentication errors.
+API.interceptors.response.use(
+  (response) => response,
+
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("access_token");
+
+      // Notify the application that authentication has expired.
+      window.dispatchEvent(
+        new Event("auth:unauthorized")
+      );
+    }
+
+    return Promise.reject(error);
+  }
 );
 
 export default API;

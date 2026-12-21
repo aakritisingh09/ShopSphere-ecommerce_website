@@ -12,10 +12,12 @@ from app.utils.tokens import SECRET_KEY, ALGORITHM
 security = HTTPBearer()
 
 
+# GET CURRENT LOGGED-IN USER
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
-):
+) -> User:
+
     try:
         payload = jwt.decode(
             credentials.credentials,
@@ -25,45 +27,45 @@ def get_current_user(
 
         user_id = payload.get("sub")
 
-        if user_id is None:
+        if not isinstance(user_id, str) or not user_id.isdigit():
             raise HTTPException(
-                status_code=401,
-                detail="Invalid token"
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token."
             )
 
-        user = db.query(User).filter(
-            User.id == int(user_id)
-        ).first()
+        user = (
+            db.query(User)
+            .filter(User.id == int(user_id))
+            .first()
+        )
 
         if not user or not user.is_active:
             raise HTTPException(
-                status_code=401,
-                detail="User not found or inactive"
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found or inactive."
             )
 
         return user
 
+    except HTTPException:
+        raise
+
     except (JWTError, ValueError, TypeError):
         raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token."
         )
 
 
+# ADMIN AUTHORIZATION
 def require_admin(
     current_user: User = Depends(get_current_user)
-):
+) -> User:
+
     if current_user.role != "admin":
         raise HTTPException(
-            status_code=403,
-            detail="Admin access required"
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required."
         )
 
     return current_user
-
-
-# - JWT verification.
-# - Expired-token rejection.
-# - Protected user routes.
-# - Admin-only authorization.
-# - Inactive-account rejection.
