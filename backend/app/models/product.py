@@ -49,13 +49,6 @@ class Product(Base):
         nullable=True
     )
 
-    emoji = Column(
-        String(20),
-        nullable=False,
-        default="🛍️",
-        server_default="🛍️"
-    )
-
     stock = Column(
         Integer,
         default=0,
