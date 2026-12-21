@@ -37,11 +37,7 @@ app = FastAPI(
     description="ShopSphere Authentication and E-Commerce Backend",
     version="1.0.0"
 )
-
-
-# CORS configuration.
-
-# CORS configuration
+# CORS CONFIGURATION
 
 default_origins = [
     "http://localhost:5173",
@@ -54,11 +50,17 @@ default_origins = [
 
 frontend_urls = os.getenv("FRONTEND_URLS", "")
 
-allowed_origins = (
-    [url.strip().rstrip("/") for url in frontend_urls.split(",") if url.strip()]
-    if frontend_urls
-    else default_origins
+environment_origins = [
+    url.strip().rstrip("/")
+    for url in frontend_urls.split(",")
+    if url.strip()
+]
+
+allowed_origins = list(
+    dict.fromkeys(default_origins + environment_origins)
 )
+
+print("ALLOWED CORS ORIGINS:", allowed_origins)
 
 app.add_middleware(
     CORSMiddleware,
@@ -67,7 +69,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 # Register routers.
 app.include_router(auth_router)
