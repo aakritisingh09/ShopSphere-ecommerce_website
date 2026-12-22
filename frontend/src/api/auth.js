@@ -51,6 +51,10 @@ export const loginUser = async (credentials) => {
   return response.data;
 };
 
+export const updateProfile = async (profileData) => {
+  const response = await API.patch("/auth/me", profileData);
+  return response.data;
+};
 
 // Get logged-in user.
 export const getCurrentUser = async () => {
@@ -58,7 +62,6 @@ export const getCurrentUser = async () => {
 
   return response.data;
 };
-
 
 // Logout user.
 export const logoutUser = () => {

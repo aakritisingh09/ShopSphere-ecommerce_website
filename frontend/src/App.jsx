@@ -8,7 +8,11 @@ import {
 } from "./api/order";
 import { useMemo, useState, useEffect, useRef } from "react";
 
-import { getCurrentUser, logoutUser } from "./api/auth";
+import {
+  getCurrentUser,
+  logoutUser,
+  updateProfile,
+} from "./api/auth";
 import {
   getCart,
   addToCart as addToCartAPI,
@@ -207,6 +211,7 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
+  
 
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [page, setPage] = useState("shop");
@@ -219,7 +224,92 @@ function App() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
   const [cancellingOrderId, setCancellingOrderId] = useState(null);
+  // ADMIN DASHBOARD STATE
+// const [adminOrders, setAdminOrders] = useState([]);
+// const [adminLoading, setAdminLoading] = useState(false);
+// const [adminFilter, setAdminFilter] = useState("all");
+// const [updatingAdminOrderId, setUpdatingAdminOrderId] = useState(null);
+  const [dashboardSection, setDashboardSection] = useState("dashboard");
+  function openCustomerDashboard(section = "dashboard") {
+  if (!currentUser) {
+    setActivePanel("profile");
+    return;
+  }
 
+  setDashboardSection(section);
+  setActivePanel("");
+  setPage("customer-dashboard");
+
+  if (section === "orders" || section === "tracking") {
+    loadMyOrders();
+  }
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+  full_name: "",
+  email: "",
+  phone: "",
+  address: "",
+  });
+  const handleEditProfile = () => {
+  setProfileForm({
+    full_name: currentUser?.full_name || "",
+    email: currentUser?.email || "",
+    phone: currentUser?.phone || "",
+    address: currentUser?.address || "",
+  });
+
+  setIsEditingProfile(true);
+};
+const handleProfileChange = (e) => {
+  const { name, value } = e.target;
+
+  setProfileForm((prev) => ({
+    ...prev,
+    [name]: value,
+  }));
+};
+const handleProfileUpdate = async (e) => {
+  e.preventDefault();
+
+  if (!profileForm.full_name.trim()) {
+    notify("Please enter your full name.");
+    return;
+  }
+
+  if (!profileForm.email.trim()) {
+    notify("Please enter your email.");
+    return;
+  }
+
+  try {
+    setProfileLoading(true);
+
+    const updatedUser = await updateProfile({
+      full_name: profileForm.full_name.trim(),
+      email: profileForm.email.trim(),
+      phone: profileForm.phone.trim(),
+      address: profileForm.address.trim(),
+    });
+
+    setCurrentUser(updatedUser);
+    setIsEditingProfile(false);
+
+    notify("Profile updated successfully!");
+  } catch (error) {
+    console.error("Profile update error:", error);
+
+    notify(
+      error.response?.data?.detail ||
+      "Unable to update profile. Please try again."
+    );
+  } finally {
+    setProfileLoading(false);
+  }
+};
   const [wishlistUpdating, setWishlistUpdating] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -534,6 +624,74 @@ function App() {
       setOrdersLoading(false);
     }
   }
+  useEffect(() => {
+  if (currentUser) {
+    loadMyOrders();
+  } else {
+    setMyOrders([]);
+  }
+   }, [currentUser]);
+//   // ADMIN — LOAD ALL CUSTOMER ORDERS
+// async function loadAdminOrders(filter = adminFilter) {
+//   if (String(currentUser?.role || "").toLowerCase() !== "admin") {
+//     notify("Admin access required.");
+//     return;
+//   }
+
+//   try {
+//     setAdminLoading(true);
+
+//     const params =
+//       filter === "all" ? {} : { order_status: filter };
+
+//     const response = await API.get("/orders/admin/all", {
+//       params,
+//     });
+
+//     setAdminOrders(
+//       Array.isArray(response.data) ? response.data : []
+//     );
+//   } catch (error) {
+//     console.error("Admin orders loading failed:", error);
+
+//     setAdminOrders([]);
+
+//     notify(
+//       getErrorMessage(
+//         error,
+//         "Unable to load admin orders."
+//       )
+//     );
+//   } finally {
+//     setAdminLoading(false);
+//   }
+// }
+
+// // ADMIN — UPDATE ORDER STATUS
+// async function handleAdminStatusChange(orderId, newStatus) {
+//   try {
+//     setUpdatingAdminOrderId(orderId);
+
+//     await API.patch(`/orders/${orderId}/status`, {
+//       status: newStatus,
+//     });
+
+//     await loadAdminOrders(adminFilter);
+
+//     notify(`Order #${orderId} updated successfully.`);
+//   } catch (error) {
+//     console.error("Admin status update failed:", error);
+
+//     notify(
+//       getErrorMessage(
+//         error,
+//         "Unable to update order status."
+//       )
+//     );
+//   } finally {
+//     setUpdatingAdminOrderId(null);
+//   }
+// }
 
   // Open an order and fetch its latest details.
   async function handleTrackOrder(orderId) {
@@ -859,6 +1017,7 @@ function App() {
     if (!currentUser) {
       notify("Please login before checkout.");
       setActivePanel("profile");
+
       return;
     }
 
@@ -871,6 +1030,7 @@ function App() {
       notify("Some items are out of stock. Please adjust your cart.");
       return;
     }
+
 
     setActivePanel("");
     setPaymentMethod("cod");
@@ -1163,7 +1323,9 @@ function App() {
             ← Back to shop
           </button>
 
-          <h2>ShopSphere...</h2>
+          <a href="#" className="brand">
+           <h2>Shop<span>Sphere...</span></h2>
+        </a>
           <span>Secure Checkout</span>
         </header>
 
@@ -1377,6 +1539,690 @@ function App() {
     );
   }
 
+
+
+  // CUSTOMER DASHBOARD
+  if (page === "customer-dashboard" && currentUser) {
+    const menuItems = [
+      { id: "dashboard", label: "Dashboard", icon: "⌂" },
+      { id: "profile", label: "My Profile", icon: "♙" },
+      { id: "orders", label: "My Orders", icon: "▤" },
+      { id: "tracking", label: "Track Orders", icon: "♧" },
+      { id: "wishlist", label: "My Wishlist", icon: "♡" },
+      { id: "cart", label: "My Cart", icon: "🛍" },
+      { id: "reviews", label: "My Reviews", icon: "☆" },
+      { id: "settings", label: "Settings", icon: "⚙" },
+    ];
+
+    const deliveredOrders = myOrders.filter(
+      order => String(order.status).toLowerCase() === "delivered"
+    ).length;
+
+    const pendingOrders = myOrders.filter(
+      order => ["pending", "processing", "shipped"].includes(
+        String(order.status).toLowerCase()
+      )
+    ).length;
+
+    const customerReviews = Object.entries(reviews).flatMap(
+      ([productId, items]) =>
+        items
+          .filter(review => review.user === currentUser.full_name)
+          .map(review => ({
+            ...review,
+            productName: products.find(
+              p => String(p.id) === productId
+            )?.name || "Product"
+          }))
+    );
+
+    const selectSection = (section) => {
+      setDashboardSection(section);
+
+      if (section === "orders" || section === "tracking") {
+        loadMyOrders();
+        setSelectedOrder(null);
+      }
+
+      if (section === "cart") loadBackendCart();
+      if (section === "wishlist") loadBackendWishlist();
+    };
+
+    return (
+      <div className="customer-dashboard">
+
+        {/* SIDEBAR */}
+        <aside className="customer-sidebar">
+
+          <a href="#home" className="dashboard-brand">
+            Shop<span>Sphere...</span>
+          </a>
+
+          <div className="sidebar-user">
+            <div className="dashboard-avatar">
+              {currentUser.full_name?.charAt(0).toUpperCase()}
+            </div>
+
+            <div>
+              <strong>{currentUser.full_name}</strong>
+              <span>My Account</span>
+            </div>
+          </div>
+
+          <p className="sidebar-label">ACCOUNT MENU</p>
+
+          <nav className="dashboard-navigation">
+            {menuItems.map(item => (
+              <button
+                key={item.id}
+                className={
+                  dashboardSection === item.id
+                    ? "dashboard-nav-link active"
+                    : "dashboard-nav-link"
+                }
+                onClick={() => selectSection(item.id)}
+              >
+                <span className="dashboard-nav-icon">
+                  {item.icon}
+                </span>
+                {item.label}
+                <span className="dashboard-nav-arrow">›</span>
+              </button>
+            ))}
+          </nav>
+
+          <button
+            className="dashboard-back-shop"
+            onClick={() => setPage("shop")}
+          >
+            ← Continue Shopping
+          </button>
+
+          <button
+            className="dashboard-logout"
+            onClick={() => {
+              logoutUser();
+              setCurrentUser(null);
+              setCart([]);
+              setWishlist([]);
+              setMyOrders([]);
+              setPage("shop");
+              setActivePanel("");
+              notify("Logged out successfully.");
+            }}
+          >
+            ↪ Logout
+          </button>
+        </aside>
+
+        {/* DASHBOARD MAIN CONTENT */}
+        <main className="customer-dashboard-main">
+
+          <header className="dashboard-topbar">
+            <div>
+              <span className="eyebrow">MY ACCOUNT</span>
+              <h1>
+                {menuItems.find(
+                  item => item.id === dashboardSection
+                )?.label}
+              </h1>
+            </div>
+
+            <button
+              className="dashboard-shop-button"
+              onClick={() => setPage("shop")}
+            >
+              <ShoppingBag size={18} />
+              Shop Now
+            </button>
+          </header>
+
+          {/* DASHBOARD OVERVIEW */}
+          {dashboardSection === "dashboard" && (
+            <section className="dashboard-section">
+
+              <div className="dashboard-welcome">
+                <div>
+                  <span>WELCOME BACK!</span>
+                  <h2>Hello, {currentUser.full_name} 👋</h2>
+                  <p>
+                    Manage your account and keep track of your shopping.
+                  </p>
+                </div>
+                <div className="welcome-decoration">🛍️</div>
+              </div>
+
+              <div className="dashboard-stats">
+
+                <div className="dashboard-stat-card">
+                  <span>Total Orders</span>
+                  <strong>{myOrders.length}</strong>
+                  <ShoppingBag />
+                </div>
+
+                <div className="dashboard-stat-card">
+                  <span>Pending Orders</span>
+                  <strong>{pendingOrders}</strong>
+                  <Truck />
+                </div>
+
+                <div className="dashboard-stat-card">
+                  <span>Delivered Orders</span>
+                  <strong>{deliveredOrders}</strong>
+                  <ShieldCheck />
+                </div>
+
+                <div className="dashboard-stat-card">
+                  <span>Wishlist Items</span>
+                  <strong>{wishlist.length}</strong>
+                  <Heart />
+                </div>
+
+              </div>
+
+              <div className="dashboard-content-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <h3>Recent Orders</h3>
+                    <p>Your latest shopping activity.</p>
+                  </div>
+
+                  <button
+                    className="text-button"
+                    onClick={() => selectSection("orders")}
+                  >
+                    View All →
+                  </button>
+                </div>
+
+                {ordersLoading ? (
+                  <p>Loading orders...</p>
+                ) : myOrders.length === 0 ? (
+                  <div className="dashboard-empty">
+                    <ShoppingBag size={35} />
+                    <h3>No orders yet</h3>
+                    <button
+                      className="primary-button"
+                      onClick={() => setPage("shop")}
+                    >
+                      Start Shopping
+                    </button>
+                  </div>
+                ) : (
+                  myOrders.slice(0, 5).map(order => (
+                    <div
+                      className="dashboard-order-row"
+                      key={order.id}
+                    >
+                      <div>
+                        <strong>Order #{order.id}</strong>
+                        <span>
+                          {order.created_at
+                            ? new Date(
+                                order.created_at
+                              ).toLocaleDateString("en-IN")
+                            : "Date unavailable"}
+                        </span>
+                      </div>
+
+                      <strong>
+                        {formatPrice(order.total_amount)}
+                      </strong>
+
+                      <span className="order-status">
+                        {order.status}
+                      </span>
+
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          setDashboardSection("tracking");
+                          handleTrackOrder(order.id);
+                        }}
+                      >
+                        View Details →
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+            </section>
+          )}
+
+          {/* PROFILE */}
+          {dashboardSection === "profile" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>Personal Information</h2>
+                <p>Manage your personal account details.</p>
+
+                {!isEditingProfile ? (
+                  <>
+                    <div className="dashboard-profile-details">
+                      <div>
+                        <label>Full Name</label>
+                        <strong>{currentUser.full_name}</strong>
+                      </div>
+
+                      <div>
+                        <label>Email</label>
+                        <strong>{currentUser.email}</strong>
+                      </div>
+
+                      <div>
+                        <label>Phone</label>
+                        <strong>{currentUser.phone || "Not added"}</strong>
+                      </div>
+
+                      <div>
+                        <label>Address</label>
+                        <strong>{currentUser.address || "Not added"}</strong>
+                      </div>
+                    </div>
+
+                    <button
+                      className="primary-button"
+                      onClick={handleEditProfile}
+                    >
+                      Edit Profile
+                    </button>
+                  </>
+                ) : (
+                  <form
+                    className="profile-edit-form"
+                    onSubmit={handleProfileUpdate}
+                  >
+                    <label>Full Name</label>
+                    <input
+                      name="full_name"
+                      value={profileForm.full_name}
+                      onChange={handleProfileChange}
+                      required
+                    />
+
+                    <label>Email</label>
+                    <input
+                      type="email"
+                      name="email"
+                      value={profileForm.email}
+                      onChange={handleProfileChange}
+                      required
+                    />
+
+                    <label>Phone</label>
+                    <input
+                      name="phone"
+                      value={profileForm.phone}
+                      onChange={handleProfileChange}
+                    />
+
+                    <label>Address</label>
+                    <textarea
+                      name="address"
+                      value={profileForm.address}
+                      onChange={handleProfileChange}
+                    />
+
+                    <button
+                      className="primary-button"
+                      disabled={profileLoading}
+                    >
+                      {profileLoading ? "Saving..." : "Save Changes"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setIsEditingProfile(false)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* MY ORDERS */}
+          {dashboardSection === "orders" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>My Orders</h2>
+                <p>All your previous and current orders.</p>
+
+                {ordersLoading ? (
+                  <p>Loading orders...</p>
+                ) : myOrders.length === 0 ? (
+                  <div className="dashboard-empty">
+                    <ShoppingBag size={35} />
+                    <h3>No orders found</h3>
+                  </div>
+                ) : (
+                  myOrders.map(order => (
+                    <div className="dashboard-order-row" key={order.id}>
+                      <div>
+                        <strong>Order #{order.id}</strong>
+                        <span>
+                          {order.created_at
+                            ? new Date(order.created_at).toLocaleDateString("en-IN")
+                            : "Date unavailable"}
+                        </span>
+                      </div>
+
+                      <strong>{formatPrice(order.total_amount)}</strong>
+
+                      <span className="order-status">{order.status}</span>
+
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          setDashboardSection("tracking");
+                          handleTrackOrder(order.id);
+                        }}
+                      >
+                        Track →
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* TRACK ORDERS */}
+          {dashboardSection === "tracking" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>Track Your Orders</h2>
+
+                {!selectedOrder ? (
+                  ordersLoading ? (
+                    <p>Loading orders...</p>
+                  ) : myOrders.length === 0 ? (
+                    <p>No orders available for tracking.</p>
+                  ) : (
+                    myOrders.map(order => (
+                      <div className="dashboard-order-row" key={order.id}>
+                        <strong>Order #{order.id}</strong>
+                        <span>{order.status}</span>
+                        <button
+                          className="text-button"
+                          onClick={() => handleTrackOrder(order.id)}
+                        >
+                          Track Order →
+                        </button>
+                      </div>
+                    ))
+                  )
+                ) : (
+                  <div className="dashboard-order-detail">
+                    <button
+                      className="text-button"
+                      onClick={() => setSelectedOrder(null)}
+                    >
+                      ← All Orders
+                    </button>
+
+                    <h3>Order #{selectedOrder.id}</h3>
+                    <OrderTimeline status={selectedOrder.status} />
+
+                    <p>
+                      <strong>Status:</strong> {selectedOrder.status}
+                    </p>
+
+                    <p>
+                      <strong>Payment:</strong>{" "}
+                      {selectedOrder.payment_status || "Not available"}
+                    </p>
+
+                    <p>
+                      <strong>Address:</strong> {selectedOrder.shipping_address}
+                    </p>
+
+                    {(selectedOrder.items || []).map(item => (
+                      <div className="dashboard-order-row" key={item.id}>
+                        <strong>{item.product_name || "Product"}</strong>
+                        <span>Qty: {item.quantity}</span>
+                        <strong>
+                          {formatPrice(
+                            item.subtotal ?? item.price * item.quantity
+                          )}
+                        </strong>
+                      </div>
+                    ))}
+
+                    <h3>
+                      Total: {formatPrice(selectedOrder.total_amount)}
+                    </h3>
+
+                    {["pending", "processing"].includes(
+                      String(selectedOrder.status).toLowerCase()
+                    ) && (
+                      <button
+                        className="cancel-order-button"
+                        disabled={cancellingOrderId === selectedOrder.id}
+                        onClick={() => handleCancelOrder(selectedOrder.id)}
+                      >
+                        {cancellingOrderId === selectedOrder.id
+                          ? "Cancelling..."
+                          : "Cancel Order"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* WISHLIST */}
+          {dashboardSection === "wishlist" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>My Wishlist ({wishlist.length})</h2>
+
+                <div className="dashboard-product-grid">
+                  {products
+                    .filter(product =>
+                      wishlist.includes(Number(product.id))
+                    )
+                    .map(product => (
+                      <div className="dashboard-wishlist-item" key={product.id}>
+                        <div
+                          className="dashboard-wishlist-image"
+                          style={{ background: product.color }}
+                        >
+                          {product.emoji}
+                        </div>
+
+                        <strong>{product.name}</strong>
+                        <span>{formatPrice(product.price)}</span>
+
+                        <button
+                          className="primary-button"
+                          onClick={() => addToCart(product)}
+                        >
+                          Add to Cart
+                        </button>
+
+                        <button
+                          className="text-button"
+                          onClick={() => toggleWishlist(product.id)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                </div>
+
+                {wishlist.length === 0 && (
+                  <div className="dashboard-empty">
+                    <Heart size={35} />
+                    <h3>Your wishlist is empty</h3>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* CART */}
+          {dashboardSection === "cart" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>My Shopping Cart</h2>
+
+                {cart.length === 0 ? (
+                  <div className="dashboard-empty">
+                    <ShoppingBag size={35} />
+                    <h3>Your cart is empty</h3>
+                    <button
+                      className="primary-button"
+                      onClick={() => setPage("shop")}
+                    >
+                      Start Shopping
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {cart.map(item => (
+                      <div className="dashboard-order-row" key={item.cartItemId}>
+                        <strong>{item.emoji} {item.name}</strong>
+                        <span>{formatPrice(item.price)}</span>
+                        <span>Quantity: {item.quantity}</span>
+
+                        <button
+                          className="text-button"
+                          onClick={() => changeQuantity(item.cartItemId, -1)}
+                        >
+                          −
+                        </button>
+
+                        <button
+                          className="text-button"
+                          onClick={() => handleRemoveCartItem(item.cartItemId)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+
+                    <h3>Subtotal: {formatPrice(cartTotal)}</h3>
+
+                    <button
+                      className="primary-button"
+                      onClick={handleCheckout}
+                    >
+                      Proceed to Checkout
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* REVIEWS */}
+          {dashboardSection === "reviews" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>My Reviews</h2>
+                <p>Reviews you've written for ShopSphere products.</p>
+
+                {customerReviews.length === 0 ? (
+                  <div className="dashboard-empty">
+                    <Star size={35} />
+                    <h3>No reviews yet</h3>
+                    <p>Your submitted reviews will appear here.</p>
+                  </div>
+                ) : (
+                  customerReviews.map(review => (
+                    <div className="dashboard-review-row" key={review.id}>
+                      <strong>{review.productName}</strong>
+                      <span>⭐ {review.rating}/5</span>
+                      <p>{review.comment}</p>
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          const product = products.find(
+                            p => p.name === review.productName
+                          );
+                          if (product) {
+                            openProductDetails(product);
+                            setPage("shop");
+                          }
+                        }}
+                      >
+                        View Product
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* SETTINGS */}
+          {dashboardSection === "settings" && (
+            <section className="dashboard-section">
+              <div className="dashboard-content-card">
+                <h2>Account Settings</h2>
+                <p>Manage your ShopSphere account.</p>
+
+                <div className="dashboard-settings-row">
+                  <div>
+                    <strong>Personal Information</strong>
+                    <p>Update your name, email, phone and address.</p>
+                  </div>
+                  <button
+                    className="text-button"
+                    onClick={() => selectSection("profile")}
+                  >
+                    Manage →
+                  </button>
+                </div>
+
+                <div className="dashboard-settings-row">
+                  <div>
+                    <strong>My Orders</strong>
+                    <p>Review your order history.</p>
+                  </div>
+                  <button
+                    className="text-button"
+                    onClick={() => selectSection("orders")}
+                  >
+                    View →
+                  </button>
+                </div>
+
+                <div className="dashboard-settings-row">
+                  <div>
+                    <strong>Logout</strong>
+                    <p>Sign out of your ShopSphere account.</p>
+                  </div>
+                  <button
+                    className="dashboard-logout"
+                    onClick={() => {
+                      logoutUser();
+                      setCurrentUser(null);
+                      setCart([]);
+                      setWishlist([]);
+                      setMyOrders([]);
+                      setPage("shop");
+                      notify("Logged out successfully.");
+                    }}
+                  >
+                    Logout
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+        </main>
+      </div>
+    );
+  }
+
+
   // ORDER CONFIRMATION
   if (page === "confirmation" && placedOrder) {
     return (
@@ -1505,7 +2351,12 @@ function App() {
             <button
               className="nav-action"
               aria-label="Profile"
-              onClick={() => setActivePanel("profile")}
+              onClick={() => { if (currentUser) {
+              openCustomerDashboard("dashboard");
+              } else {
+              setActivePanel("profile");
+              }
+              }}
             >
               <UserRound size={22} />
               <span>Profile</span>
@@ -2107,65 +2958,162 @@ function App() {
             )}
 
             {/* PROFILE */}
-            {activePanel === "profile" &&
-              (currentUser ? (
-                <div className="profile-content">
-                  <div className="profile-avatar">
-                    <UserRound size={36} />
-                  </div>
+{activePanel === "profile" && (
+  currentUser ? (
+    <div className="profile-content">
+      <div className="profile-avatar">
+        <UserRound size={36} />
+      </div>
 
-                  <h3>{currentUser.full_name}</h3>
-                  <p>{currentUser.email}</p>
+      <h3>{currentUser.full_name}</h3>
+      <p>{currentUser.email}</p>
 
-                  <span className="profile-role">
-                    {currentUser.role}
-                  </span>
+      <span className="profile-role">
+        {currentUser.role}
+      </span>
 
-                  <button
-                    type="button"
-                    className="primary-button"
-                    onClick={async () => {
-                      setSelectedOrder(null);
-                      setActivePanel("orders");
-                      await loadMyOrders();
-                    }}
-                  >
-                    <Truck size={18} />
-                    My Orders / Track Order
-                  </button>
+      {!isEditingProfile ? (
+        <>
+          <div className="profile-details">
+            <div className="profile-detail">
+              <label>Full Name</label>
+              <p>{currentUser.full_name || "Not added"}</p>
+            </div>
 
-                  <button
-                    className="logout-button"
-                    onClick={() => {
-                      logoutUser();
+            <div className="profile-detail">
+              <label>Email Address</label>
+              <p>{currentUser.email || "Not added"}</p>
+            </div>
 
-                      setCurrentUser(null);
-                      setCart([]);
-                      setWishlist([]);
-                      setMyOrders([]);
-                      setSelectedOrder(null);
-                      setActivePanel("");
+            <div className="profile-detail">
+              <label>Phone Number</label>
+              <p>{currentUser.phone || "Not added"}</p>
+            </div>
 
-                      notify("You have been logged out.");
-                    }}
-                  >
-                    Logout
-                  </button>
-                </div>
-              ) : (
-                <AuthPage
-                  onClose={() => setActivePanel("")}
-                  onAuthenticated={async (user) => {
-                    setCurrentUser(user);
-                    setActivePanel("");
+            <div className="profile-detail">
+              <label>Address</label>
+              <p>{currentUser.address || "Not added"}</p>
+            </div>
+          </div>
 
-                    await Promise.all([
-                      loadBackendCart(),
-                      loadBackendWishlist(),
-                    ]);
-                  }}
-                />
-              ))}
+          <button
+            type="button"
+            className="primary-button"
+            onClick={handleEditProfile}
+          >
+            Edit Profile
+          </button>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={async () => {
+              setSelectedOrder(null);
+              setActivePanel("orders");
+              await loadMyOrders();
+            }}
+          >
+            <Truck size={18} />
+            My Orders / Track Order
+          </button>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              logoutUser();
+              setCurrentUser(null);
+              setCart([]);
+              setWishlist([]);
+              setMyOrders([]);
+              setSelectedOrder(null);
+              setActivePanel("");
+              setPage("shop");
+              notify("Logged out successfully.");
+            }}
+          >
+            Logout
+          </button>
+        </>
+      ) : (
+        <form
+          className="profile-edit-form"
+          onSubmit={handleProfileUpdate}
+        >
+          <h3>Edit Your Profile</h3>
+
+          <label>Full Name</label>
+          <input
+            name="full_name"
+            value={profileForm.full_name}
+            onChange={handleProfileChange}
+            required
+          />
+
+          <label>Email Address</label>
+          <input
+            type="email"
+            name="email"
+            value={profileForm.email}
+            onChange={handleProfileChange}
+            required
+          />
+
+          <label>Phone Number</label>
+          <input
+            type="tel"
+            name="phone"
+            value={profileForm.phone}
+            onChange={handleProfileChange}
+          />
+
+          <label>Address</label>
+          <textarea
+            name="address"
+            value={profileForm.address}
+            onChange={handleProfileChange}
+            rows={3}
+          />
+
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={profileLoading}
+          >
+            {profileLoading ? "Saving..." : "Save Changes"}
+          </button>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => setIsEditingProfile(false)}
+            disabled={profileLoading}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+    </div>
+  ) : (
+    <AuthPage
+      onClose={() => setActivePanel("")}
+      onAuthenticated={(user) => {
+        setCurrentUser(user);
+        setActivePanel("");
+        setDashboardSection("dashboard");
+        setPage("customer-dashboard");
+
+        loadBackendCart();
+        loadBackendWishlist();
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
+      }}
+    />
+  )
+)}
 
             {/* CUSTOMER ORDER TRACKING */}
             {activePanel === "orders" && (
@@ -2345,6 +3293,9 @@ function App() {
                 )}
               </div>
             )}
+
+
+           
 
             {/* WISHLIST */}
             {activePanel === "wishlist" && (

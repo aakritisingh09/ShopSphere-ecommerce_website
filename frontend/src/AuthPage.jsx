@@ -100,6 +100,7 @@ function AuthPage({ onClose, onAuthenticated }) {
         });
 
         onAuthenticated?.(response.user);
+        onClose?.();
       }
 
     } catch (err) {
