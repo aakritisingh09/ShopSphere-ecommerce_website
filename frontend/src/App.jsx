@@ -1163,7 +1163,7 @@ function App() {
             ← Back to shop
           </button>
 
-          <h2>Shop<Span>Sphere...</Span></h2>
+          <h2>ShopSphere...</h2>
           <span>Secure Checkout</span>
         </header>
 
