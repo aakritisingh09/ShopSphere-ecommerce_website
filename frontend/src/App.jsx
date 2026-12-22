@@ -1163,7 +1163,7 @@ function App() {
             ← Back to shop
           </button>
 
-          <h2>ShopSphere</h2>
+          <h2>Shop<Span>Sphere...</Span></h2>
           <span>Secure Checkout</span>
         </header>
 
@@ -2117,6 +2117,10 @@ function App() {
                   <h3>{currentUser.full_name}</h3>
                   <p>{currentUser.email}</p>
 
+                  <span className="profile-role">
+                    {currentUser.role}
+                  </span>
+
                   <button
                     type="button"
                     className="primary-button"
@@ -2129,10 +2133,6 @@ function App() {
                     <Truck size={18} />
                     My Orders / Track Order
                   </button>
-
-                  <span className="profile-role">
-                    {currentUser.role}
-                  </span>
 
                   <button
                     className="logout-button"
