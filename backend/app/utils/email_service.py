@@ -1,42 +1,60 @@
 
 import os
-import smtplib
 import logging
+import requests
 
-from email.message import EmailMessage
 from dotenv import load_dotenv
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-SMTP_EMAIL = os.getenv("SMTP_EMAIL")
-SMTP_APP_PASSWORD = os.getenv("SMTP_APP_PASSWORD")
+RESEND_API_URL = "https://api.resend.com/emails"
 
 
-def send_otp_email(receiver_email: str, otp: str) -> None:
+def send_otp_email(
+    receiver_email: str,
+    otp: str,
+    purpose: str = "verification"
+) -> None:
 
-    if not SMTP_EMAIL or not SMTP_APP_PASSWORD:
-        logger.error("SMTP credentials are missing.")
-        raise RuntimeError("SMTP credentials are missing.")
+    api_key = os.getenv("RESEND_API_KEY")
+
+    sender_email = os.getenv(
+        "EMAIL_FROM",
+        "ShopSphere <onboarding@resend.dev>"
+    )
+
+    if not api_key:
+        raise RuntimeError("RESEND_API_KEY is missing.")
 
     if not receiver_email or "@" not in receiver_email:
-        raise ValueError("Invalid receiver email address.")
+        raise ValueError("Invalid receiver email.")
 
-    if not otp or not otp.isdigit() or len(otp) != 6:
+    if not isinstance(otp, str) or len(otp) != 6 or not otp.isdigit():
         raise ValueError("OTP must contain exactly 6 digits.")
 
-    message = EmailMessage()
-    message["Subject"] = "ShopSphere - Email Verification OTP"
-    message["From"] = SMTP_EMAIL
-    message["To"] = receiver_email
+    if purpose == "password_reset":
+        subject = "ShopSphere - Password Reset OTP"
+        heading = "Password Reset"
+        message_text = "Use this OTP to reset your ShopSphere password."
+    else:
+        subject = "ShopSphere - Email Verification OTP"
+        heading = "Email Verification"
+        message_text = "Use this OTP to verify your ShopSphere email address."
 
-    message.set_content(f"""
+    payload = {
+        "from": sender_email,
+        "to": [receiver_email],
+        "subject": subject,
+        "text": f"""
 Hello,
 
-Thank you for registering with ShopSphere!
+{heading}
 
-Your email verification OTP is:
+{message_text}
+
+Your OTP is:
 
 {otp}
 
@@ -46,32 +64,30 @@ Please do not share this code with anyone.
 
 Regards,
 ShopSphere Team
-""")
+"""
+    }
 
     try:
-        with smtplib.SMTP(
-            "smtp.gmail.com",
-            587,
+        response = requests.post(
+            RESEND_API_URL,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"
+            },
+            json=payload,
             timeout=20
-        ) as server:
+        )
 
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
-
-            server.login(
-                SMTP_EMAIL.strip(),
-                SMTP_APP_PASSWORD.replace(" ", "")
+        if response.status_code not in (200, 201):
+            logger.error(
+                "Resend API error: status=%s response=%s",
+                response.status_code,
+                response.text
             )
+            raise RuntimeError("Email provider rejected the request.")
 
-            server.send_message(message)
+        logger.info("OTP email accepted by Resend.")
 
-        logger.info("Verification email sent successfully.")
-
-    except smtplib.SMTPAuthenticationError:
-        logger.exception("Gmail SMTP authentication failed.")
-        raise RuntimeError("Gmail SMTP authentication failed.")
-
-    except Exception:
-        logger.exception("Failed to send verification email.")
-        raise RuntimeError("Unable to send verification email.")
+    except requests.RequestException:
+        logger.exception("Resend API connection failed.")
+        raise RuntimeError("Unable to connect to email provider.")
