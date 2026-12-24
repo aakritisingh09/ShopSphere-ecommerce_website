@@ -196,47 +196,77 @@ function OrderTimeline({ status }) {
   );
 }
 
+
 function App() {
   const searchInputRef = useRef(null);
   const productModalRef = useRef(null);
 
+  // SEARCH AND CATEGORY
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
 
-  const [cart, setCart] = useState([]);
-  const [wishlist, setWishlist] = useState([]);
+  // PRODUCTS — MUST BE DECLARED BEFORE filteredProducts
   const [products, setProducts] = useState([]);
 
+  // FILTER PRODUCTS BY SEARCH AND CATEGORY
+  const filteredProducts = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    const selectedCategory = category.trim().toLowerCase();
+
+    return products.filter((product) => {
+      const productCategory = String(
+        product.category || ""
+      ).trim().toLowerCase();
+
+      const matchesCategory =
+        selectedCategory === "all" ||
+        productCategory === selectedCategory;
+
+      const matchesSearch =
+        !normalizedSearch ||
+        [
+          product.name,
+          product.category,
+          product.description,
+        ].some((value) =>
+          String(value || "")
+            .toLowerCase()
+            .includes(normalizedSearch)
+        );
+
+      return matchesCategory && matchesSearch;
+    });
+  }, [products, search, category]);
+
+  // CART AND WISHLIST
+  const [cart, setCart] = useState([]);
+  const [wishlist, setWishlist] = useState([]);
+
+  // NOTIFICATION AND AUTHENTICATION
   const [notification, setNotification] = useState("");
   const [activePanel, setActivePanel] = useState("");
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
 
+  // PAYMENT AND PAGE
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [page, setPage] = useState("shop");
+
   const [isAdminRoute, setIsAdminRoute] = useState(
     () => window.location.pathname.replace(/\/+$/, "") === "/admin"
   );
+
   const [shippingLoading, setShippingLoading] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
 
-  // Customer order tracking.
-  const [myOrders, setMyOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const [selectedOrder, setSelectedOrder] = useState(null);
-  const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
-  const [cancellingOrderId, setCancellingOrderId] = useState(null);
-
+  // CUSTOMER DASHBOARD NAVIGATION
   const [dashboardSection, setDashboardSection] = useState("dashboard");
-  const [pendingDashboardSection, setPendingDashboardSection] =
-    useState("dashboard");
+  const [pendingDashboardSection, setPendingDashboardSection] = useState("dashboard");
 
+  // PROFILE MANAGEMENT
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
-  console.log("CURRENT USER:", currentUser);
-  console.log("CURRENT USER ROLE:", currentUser?.role);
-
   const [profileForm, setProfileForm] = useState({
     full_name: "",
     email: "",
@@ -244,11 +274,24 @@ function App() {
     address: "",
   });
 
-  const [wishlistUpdating, setWishlistUpdating] = useState(false);
-
+  // PRODUCT DETAILS AND REVIEWS
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
+
+  // CUSTOMER ORDERS AND TRACKING
+  const [myOrders, setMyOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
+
+  // WISHLIST
+  const [wishlistUpdating, setWishlistUpdating] = useState(false);
+
+
+ 
+
 
   // Local review storage.
   const [reviews, setReviews] = useState(() => {
@@ -875,67 +918,70 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // SEPERATE ADMIN DASHBOARD
-  if (isAdminRoute){
-    if(authLoading){
-      return <div className="dashboard-loading">Loading...</div>;
-
+  
+  
+  // SEPARATE ADMIN DASHBOARD
+  if (isAdminRoute) {
+    if (authLoading) {
+      return <div className="admin-loading">Loading admin dashboard...</div>;
     }
 
-    // Require login first.
-    if(!current){
-      return(
-        <AuthPage onClose={() => {
-          window.history.replaceState({}, "", "/");
-          setIsAdminRoute(false);
-        }}
-        onAuthenticated={(user) => {
-          setCurrentUser(user);
-        }}
-        />
-      );
-    }
-
-    // only admins can accss this page.
-    if(String(currentUser.role || "").toLowerCase() != "admin"){
-      return(
-        <div className="admin-access-denied">
-          <h1>Access Denied</h1>
-          <p>You do not have permission to access the Admin Dashboard.</p>
-        <button
-          onClick={() => {
+    // Show login page if no user is logged in.
+    if (!currentUser) {
+      return (
+        <AuthPage
+          onClose={() => {
             window.history.replaceState({}, "", "/");
             setIsAdminRoute(false);
             setPage("shop");
           }}
-        >
-          Back to Shop
-        </button>
-      </div>
-    );
+          onAuthenticated={async () => {
+            try {
+              // Verify the logged-in user directly with the backend.
+              const verifiedUser = await getCurrentUser();
+
+              setCurrentUser(verifiedUser);
+
+              console.log("Verified admin user:", verifiedUser);
+            } catch (error) {
+              console.error("Admin authentication failed:", error);
+              logoutUser();
+              setCurrentUser(null);
+              notify("Unable to verify your account. Please login again.");
+            }
+          }}
+        />
+      );
+    }
+
+    // Only admin accounts can access this route.
+    if (
+      String(currentUser?.role || "").toLowerCase() !== "admin"
+    ) {
+      return (
+        <div className="admin-access-denied">
+          <h1>Access Denied</h1>
+          <p>You do not have permission to access the Admin Dashboard.</p>
+
+          <button
+            type="button"
+            onClick={() => {
+              window.history.replaceState({}, "", "/");
+              setIsAdminRoute(false);
+              setPage("shop");
+            }}
+          >
+            Back to Shop
+          </button>
+        </div>
+      );
+    }
+
+    // Render the admin dashboard.
+    return <AdminDashboard />;
   }
 
-  return <AdminDashboard />;
-  }
 
-  // SEARCH AND CATEGORY FILTERING
-  const filteredProducts = useMemo(() => {
-    const searchTerm = search.toLowerCase().trim();
-
-    return products.filter((product) => {
-      const matchesCategory =
-        category === "All" ||
-        product.category === category;
-
-      const matchesSearch =
-        product.name.toLowerCase().includes(searchTerm) ||
-        String(product.category || "")
-          .toLowerCase()
-          .includes(searchTerm);
-
-      return matchesCategory && matchesSearch;
-    });
-  }, [products, category, search]);
 
   // CART CALCULATIONS
   const cartCount = cart.reduce(

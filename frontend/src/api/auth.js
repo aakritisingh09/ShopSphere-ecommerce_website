@@ -1,14 +1,11 @@
 
 import API from "./axios";
 
-
 // Register a new user.
 export const registerUser = async (userData) => {
   const response = await API.post("/auth/register", userData);
-
   return response.data;
 };
-
 
 // Verify registration OTP.
 export const verifyOTP = async (otpData) => {
@@ -21,24 +18,23 @@ export const verifyOTP = async (otpData) => {
   }
 
   localStorage.setItem("access_token", token);
-
   return response.data;
 };
-
 
 // Resend registration OTP.
 export const resendOTP = async (email) => {
   const response = await API.post("/auth/resend-otp", {
-    email: email.trim()
+    email: email.trim(),
   });
 
   return response.data;
 };
 
-
 // Login user.
 export const loginUser = async (credentials) => {
   const response = await API.post("/auth/login", credentials);
+
+  console.log("Login API response:", response.data);
 
   const token = response.data?.access_token;
 
@@ -48,9 +44,15 @@ export const loginUser = async (credentials) => {
 
   localStorage.setItem("access_token", token);
 
+  console.log(
+    "Token saved successfully:",
+    !!localStorage.getItem("access_token")
+  );
+
   return response.data;
 };
 
+// Update user profile.
 export const updateProfile = async (profileData) => {
   const response = await API.patch("/auth/me", profileData);
   return response.data;
@@ -59,7 +61,6 @@ export const updateProfile = async (profileData) => {
 // Get logged-in user.
 export const getCurrentUser = async () => {
   const response = await API.get("/auth/me");
-
   return response.data;
 };
 
@@ -68,36 +69,43 @@ export const logoutUser = () => {
   localStorage.removeItem("access_token");
 };
 
-// forgot password - request otp
-export const requestPasswordReset = async (email) =>{
+// Request password reset OTP.
+export const requestPasswordReset = async (email) => {
   const response = await API.post("/auth/forgot-password", {
     email: email.trim(),
   });
+
   return response.data;
 };
 
-// resend password rest otp
+// Resend password reset OTP.
 export const resendPasswordResetOTP = async (email) => {
   const response = await API.post(
     "/auth/resend-password-reset-otp",
     {
-      email: email.trime(),
+      email: email.trim(),
     }
   );
+
   return response.data;
 };
-// verify password reset otp
+
+// Verify password reset OTP.
 export const verifyPasswordResetOTP = async (data) => {
   const response = await API.post(
     "/auth/verify-reset-otp",
+    data
   );
+
   return response.data;
 };
-// reset password
+
+// Reset password.
 export const resetPassword = async (data) => {
   const response = await API.post(
     "/auth/reset-password",
     data
   );
+
   return response.data;
 };
