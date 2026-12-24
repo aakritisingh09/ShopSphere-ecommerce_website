@@ -12,11 +12,11 @@ logger = logging.getLogger(__name__)
 RESEND_API_URL = "https://api.resend.com/emails"
 
 
-def send_otp_email(
-    receiver_email: str,
-    otp: str,
-    purpose: str = "verification"
-) -> None:
+def send_otp_email(receiver_email: str, otp: str) -> None:
+    """
+    Send a new-user registration verification OTP using Resend.
+    Password-reset emails must continue using their existing email service.
+    """
 
     api_key = os.getenv("RESEND_API_KEY")
 
@@ -25,36 +25,34 @@ def send_otp_email(
         "ShopSphere <onboarding@resend.dev>"
     )
 
+    # Validate Resend API key
     if not api_key:
+        logger.error("RESEND_API_KEY is missing.")
         raise RuntimeError("RESEND_API_KEY is missing.")
 
+    # Validate receiver email
     if not receiver_email or "@" not in receiver_email:
         raise ValueError("Invalid receiver email.")
 
-    if not isinstance(otp, str) or len(otp) != 6 or not otp.isdigit():
+    # Validate OTP
+    if (
+        not isinstance(otp, str)
+        or len(otp) != 6
+        or not otp.isdigit()
+    ):
         raise ValueError("OTP must contain exactly 6 digits.")
 
-    if purpose == "password_reset":
-        subject = "ShopSphere - Password Reset OTP"
-        heading = "Password Reset"
-        message_text = "Use this OTP to reset your ShopSphere password."
-    else:
-        subject = "ShopSphere - Email Verification OTP"
-        heading = "Email Verification"
-        message_text = "Use this OTP to verify your ShopSphere email address."
-
+    # Registration verification email
     payload = {
         "from": sender_email,
         "to": [receiver_email],
-        "subject": subject,
+        "subject": "ShopSphere - Email Verification OTP",
         "text": f"""
 Hello,
 
-{heading}
+Thank you for registering with ShopSphere!
 
-{message_text}
-
-Your OTP is:
+Your email verification OTP is:
 
 {otp}
 
@@ -84,10 +82,16 @@ ShopSphere Team
                 response.status_code,
                 response.text
             )
-            raise RuntimeError("Email provider rejected the request.")
+            raise RuntimeError(
+                "Unable to send registration verification email."
+            )
 
-        logger.info("OTP email accepted by Resend.")
+        logger.info(
+            "Registration verification email accepted by Resend."
+        )
 
     except requests.RequestException:
         logger.exception("Resend API connection failed.")
-        raise RuntimeError("Unable to connect to email provider.")
+        raise RuntimeError(
+            "Unable to connect to email provider."
+        )
