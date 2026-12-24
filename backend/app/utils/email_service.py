@@ -1,58 +1,39 @@
 
 import os
+import smtplib
 import logging
-import requests
 
+from email.message import EmailMessage
 from dotenv import load_dotenv
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-RESEND_API_URL = "https://api.resend.com/emails"
 
+def _send_gmail_email(receiver_email: str, otp: str, subject: str, purpose: str) -> None:
+    smtp_email = os.getenv("SMTP_EMAIL")
+    smtp_password = os.getenv("SMTP_APP_PASSWORD")
 
-def send_otp_email(receiver_email: str, otp: str) -> None:
-    """
-    Send a new-user registration verification OTP using Resend.
-    Password-reset emails must continue using their existing email service.
-    """
+    if not smtp_email or not smtp_password:
+        raise RuntimeError("Gmail SMTP credentials are missing.")
 
-    api_key = os.getenv("RESEND_API_KEY")
-
-    sender_email = os.getenv(
-        "EMAIL_FROM",
-        "ShopSphere <onboarding@resend.dev>"
-    )
-
-    # Validate Resend API key
-    if not api_key:
-        logger.error("RESEND_API_KEY is missing.")
-        raise RuntimeError("RESEND_API_KEY is missing.")
-
-    # Validate receiver email
     if not receiver_email or "@" not in receiver_email:
-        raise ValueError("Invalid receiver email.")
+        raise ValueError("Invalid receiver email address.")
 
-    # Validate OTP
-    if (
-        not isinstance(otp, str)
-        or len(otp) != 6
-        or not otp.isdigit()
-    ):
+    if not isinstance(otp, str) or len(otp) != 6 or not otp.isdigit():
         raise ValueError("OTP must contain exactly 6 digits.")
 
-    # Registration verification email
-    payload = {
-        "from": sender_email,
-        "to": [receiver_email],
-        "subject": "ShopSphere - Email Verification OTP",
-        "text": f"""
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = f"ShopSphere <{smtp_email}>"
+    message["To"] = receiver_email
+
+    message.set_content(
+        f"""
 Hello,
 
-Thank you for registering with ShopSphere!
-
-Your email verification OTP is:
+Your ShopSphere {purpose} OTP is:
 
 {otp}
 
@@ -63,35 +44,38 @@ Please do not share this code with anyone.
 Regards,
 ShopSphere Team
 """
-    }
+    )
 
     try:
-        response = requests.post(
-            RESEND_API_URL,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            },
-            json=payload,
-            timeout=20
-        )
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_email, smtp_password)
+            server.send_message(message)
 
-        if response.status_code not in (200, 201):
-            logger.error(
-                "Resend API error: status=%s response=%s",
-                response.status_code,
-                response.text
-            )
-            raise RuntimeError(
-                "Unable to send registration verification email."
-            )
+        logger.info("%s OTP email sent successfully.", purpose)
 
-        logger.info(
-            "Registration verification email accepted by Resend."
-        )
+    except (smtplib.SMTPException, OSError) as error:
+        logger.exception("%s OTP email delivery failed.", purpose)
+        raise RuntimeError("Unable to send OTP email through Gmail.") from error
 
-    except requests.RequestException:
-        logger.exception("Resend API connection failed.")
-        raise RuntimeError(
-            "Unable to connect to email provider."
-        )
+
+def send_otp_email(receiver_email: str, otp: str) -> None:
+    """Send registration verification OTP using Gmail."""
+    _send_gmail_email(
+        receiver_email,
+        otp,
+        "ShopSphere - Email Verification OTP",
+        "email verification"
+    )
+
+
+def send_password_reset_otp_email(receiver_email: str, otp: str) -> None:
+    """Send password reset OTP using Gmail."""
+    _send_gmail_email(
+        receiver_email,
+        otp,
+        "ShopSphere - Password Reset OTP",
+        "password reset"
+    )
