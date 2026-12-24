@@ -27,8 +27,9 @@ from app.utils.dependencies import get_current_user
 from app.utils.otp_service import generate_otp, hash_otp, verify_otp
 from app.utils.email_service import send_otp_email
 
-from app.utils.password_reset_email_service import (
-    send_password_reset_otp_email
+from app.utils.email_service import (
+    send_otp_email,
+    send_password_reset_otp_email,
 )
 
 
