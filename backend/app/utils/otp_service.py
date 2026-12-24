@@ -31,7 +31,7 @@ def hash_otp(otp: str) -> str:
 def verify_otp(otp: str, stored_hash: str) -> bool:
     """Verify OTP using constant-time comparison."""
 
-    if not isinstance(otp, str):
+    if not isinstance(otp, str) or len(otp) != 6 or not otp.isdigit():
         return False
 
     if not isinstance(stored_hash, str):

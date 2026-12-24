@@ -1,6 +1,6 @@
-
 import hashlib
 import secrets
+import logging
 
 from datetime import datetime, timedelta, timezone
 
@@ -25,13 +25,13 @@ from app.utils.security import hash_password, verify_password
 from app.utils.tokens import create_access_token
 from app.utils.dependencies import get_current_user
 from app.utils.otp_service import generate_otp, hash_otp, verify_otp
-from app.utils.email_service import send_otp_email
 
 from app.utils.email_service import (
     send_otp_email,
     send_password_reset_otp_email,
 )
 
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/auth",
@@ -144,23 +144,31 @@ def hash_reset_token(token: str) -> str:
 
 def send_saved_otp(db, email, otp, pending, email_sender):
     """
-    Send OTP using the selected email provider.
-    Restore resend cooldown if delivery fails.
+    Send OTP using the configured email provider.
+    If delivery fails, allow the user to retry immediately.
     """
 
     try:
-        email_sender(email, otp)
+        result = email_sender(email, otp)
+
+        # The email service must explicitly report failed delivery.
+        if result is False:
+            raise RuntimeError("Email provider reported delivery failure.")
 
     except Exception:
+        logger.exception(
+            "OTP email sending failed for registration/recovery request."
+        )
+
         try:
             pending.last_sent_at = (
-                get_utc_now()
-                - timedelta(seconds=OTP_RESEND_SECONDS)
+                get_utc_now() - timedelta(seconds=OTP_RESEND_SECONDS)
             )
             db.commit()
 
         except SQLAlchemyError:
             db.rollback()
+            logger.exception("Failed to restore OTP resend cooldown.")
 
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -209,6 +217,7 @@ def register_user(
                 )
 
         otp = generate_otp()
+        print('otp generated successfully!')
         password_hash = hash_password(user_data.password)
 
         if pending:
