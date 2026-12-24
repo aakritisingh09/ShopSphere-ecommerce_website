@@ -48,7 +48,7 @@ class OrderResponse(BaseModel):
     items: list[OrderItemResponse]
     
     customer_name: str | None=None
-    cutomer_email: str | None=None
+    customer_email: str | None=None
 
     model_config = ConfigDict(from_attributes=True)
 

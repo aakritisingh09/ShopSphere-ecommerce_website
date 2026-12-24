@@ -1,4 +1,5 @@
 
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 
 from fastapi import (
@@ -8,17 +9,20 @@ from fastapi import (
     status,
     Query
 )
+
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import get_db
 from app.models.product import Product
 from app.models.user import User
+
 from app.schemas.product import (
     ProductCreate,
     ProductUpdate,
     ProductResponse,
 )
+
 from app.utils.dependencies import require_admin
 
 
@@ -26,6 +30,25 @@ router = APIRouter(
     prefix="/products",
     tags=["Products"]
 )
+
+
+# CALCULATE PRODUCT PRICE
+def calculate_product_price(
+    original_price: Decimal,
+    discount_percent: Decimal
+):
+    discount_amount = (
+        original_price * discount_percent / Decimal("100")
+    )
+
+    selling_price = (
+        original_price - discount_amount
+    ).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP
+    )
+
+    return selling_price
 
 
 # CREATE PRODUCT — Admin only
@@ -39,8 +62,25 @@ def create_product(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin)
 ):
+    data = product_data.model_dump()
+
+    original_price = data.pop("price")
+    discount_percent = data.pop("discount_percent")
+
+    selling_price = calculate_product_price(
+        original_price,
+        discount_percent
+    )
+
     new_product = Product(
-        **product_data.model_dump()
+        **data,
+        price=selling_price,
+        old_price=(
+            original_price
+            if discount_percent > 0
+            else None
+        ),
+        discount_percent=discount_percent
     )
 
     try:
@@ -89,15 +129,13 @@ def get_products(
             )
         )
 
-    products = (
+    return (
         query
         .order_by(Product.id.asc())
         .offset(skip)
         .limit(limit)
         .all()
     )
-
-    return products
 
 
 # GET SINGLE PRODUCT — Public
@@ -159,81 +197,114 @@ def update_product(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No product fields provided for update."
         )
-    
-    final_price = updates.get(
-       "price",
-       product.price
-    )
-    
-    final_old_price = updates.get(
-        "old_price",
-        product.old_price
-    )
-    
-    if(
-        final_old_price is not None
-        and final_old_price <= final_price
-    ):
-        
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail= "Old price must be greater than current price."
+
+    # Pricing is recalculated only if price or discount changes.
+    price_was_sent = "price" in updates
+    discount_was_sent = "discount_percent" in updates
+
+    if price_was_sent or discount_was_sent:
+
+        if price_was_sent:
+            original_price = updates.pop("price")
+
+            if original_price is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Original price cannot be empty."
+                )
+
+        else:
+            original_price = (
+                product.old_price
+                if product.discount_percent > 0
+                and product.old_price is not None
+                else product.price
+            )
+
+        if discount_was_sent:
+            discount_percent = updates.pop("discount_percent")
+
+            if discount_percent is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Discount percentage cannot be empty."
+                )
+
+        else:
+            discount_percent = product.discount_percent
+
+        selling_price = calculate_product_price(
+            original_price,
+            discount_percent
         )
-        
+
+        product.price = selling_price
+
+        product.old_price = (
+            original_price
+            if discount_percent > 0
+            else None
+        )
+
+        product.discount_percent = discount_percent
+
     try:
         for field, value in updates.items():
             setattr(product, field, value)
-            
+
         db.commit()
         db.refresh(product)
-        
+
         return product
-    
+
     except SQLAlchemyError:
         db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to update product."
         )
-        
+
+
+# DELETE PRODUCT — Admin only (Soft Delete)
 @router.delete(
     "/{product_id}",
     status_code=status.HTTP_204_NO_CONTENT
-    
 )
-def  delete_product(
+def delete_product(
     product_id: int,
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin)
 ):
-    product=(
+    product = (
         db.query(Product)
         .filter(Product.id == product_id)
         .first()
     )
-    
+
     if not product:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Product not Found."
+            detail="Product not found."
         )
+
     if not product.is_active:
         raise HTTPException(
-            status_code = status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Product is already inactive."
-            
         )
+
     try:
-        product.is_active=False
-        
+        product.is_active = False
+
         db.commit()
-        
+
     except SQLAlchemyError:
         db.rollback()
-        
+
         raise HTTPException(
-            status_code = status.HTTP_500_INTERNAL_SERVER_ERROR,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to delete product."
         )
+
     return None
-  

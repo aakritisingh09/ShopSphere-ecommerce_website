@@ -12,6 +12,7 @@ from pydantic import (
 
 # CREATE PRODUCT — Admin
 class ProductCreate(BaseModel):
+
     name: str = Field(
         min_length=2,
         max_length=150
@@ -22,16 +23,18 @@ class ProductCreate(BaseModel):
         max_length=2000
     )
 
+    # Original price entered by admin
     price: Decimal = Field(
         gt=0,
         max_digits=10,
         decimal_places=2
     )
 
-    old_price: Optional[Decimal] = Field(
-        default=None,
-        gt=0,
-        max_digits=10,
+    discount_percent: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        le=100,
+        max_digits=5,
         decimal_places=2
     )
 
@@ -83,19 +86,6 @@ class ProductCreate(BaseModel):
 
         return value
 
-    @field_validator("old_price")
-    @classmethod
-    def validate_old_price(cls, value, info):
-        if value is not None:
-            price = info.data.get("price")
-
-            if price is not None and value <= price:
-                raise ValueError(
-                    "Old price must be greater than current price."
-                )
-
-        return value
-
     @field_validator("image_url")
     @classmethod
     def validate_image_url(cls, value):
@@ -115,6 +105,7 @@ class ProductCreate(BaseModel):
 
 # UPDATE PRODUCT — Admin
 class ProductUpdate(BaseModel):
+
     name: Optional[str] = Field(
         default=None,
         min_length=2,
@@ -126,6 +117,7 @@ class ProductUpdate(BaseModel):
         max_length=2000
     )
 
+    # When provided, this is the original price
     price: Optional[Decimal] = Field(
         default=None,
         gt=0,
@@ -133,10 +125,11 @@ class ProductUpdate(BaseModel):
         decimal_places=2
     )
 
-    old_price: Optional[Decimal] = Field(
+    discount_percent: Optional[Decimal] = Field(
         default=None,
-        gt=0,
-        max_digits=10,
+        ge=0,
+        le=100,
+        max_digits=5,
         decimal_places=2
     )
 
@@ -193,19 +186,6 @@ class ProductUpdate(BaseModel):
 
         return value
 
-    @field_validator("old_price")
-    @classmethod
-    def validate_old_price(cls, value, info):
-        if value is not None:
-            price = info.data.get("price")
-
-            if price is not None and value <= price:
-                raise ValueError(
-                    "Old price must be greater than current price."
-                )
-
-        return value
-
     @field_validator("image_url")
     @classmethod
     def validate_image_url(cls, value):
@@ -225,15 +205,21 @@ class ProductUpdate(BaseModel):
 
 # PRODUCT RESPONSE — Public
 class ProductResponse(BaseModel):
+
     id: int
     name: str
     description: Optional[str] = None
+
     price: Decimal
     old_price: Optional[Decimal] = None
+    discount_percent: Decimal = Decimal("0")
+
     category: str
     image_url: Optional[str] = None
+
     stock: int
     is_active: bool
+
     emoji: Optional[str] = None
     color: Optional[str] = None
 

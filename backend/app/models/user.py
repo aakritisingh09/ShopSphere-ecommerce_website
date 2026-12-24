@@ -78,3 +78,9 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan"
     )
+    # ALL chatbot conversations belonging to this user
+    chat_conversations = relationship(
+    "ChatConversation",
+    back_populates="user",
+    cascade="all, delete-orphan"
+    )

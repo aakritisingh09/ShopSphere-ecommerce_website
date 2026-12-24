@@ -6,19 +6,23 @@ from sqlalchemy import (
     Text,
     Numeric,
     Boolean,
-    ForeignKey,
     DateTime,
     CheckConstraint,
 )
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
+
 from app.database import Base
 
 
 class Product(Base):
     __tablename__ = "products"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
 
     name = Column(
         String(150),
@@ -26,16 +30,29 @@ class Product(Base):
         index=True
     )
 
-    description = Column(Text, nullable=True)
+    description = Column(
+        Text,
+        nullable=True
+    )
 
+    # Final selling price after discount
     price = Column(
         Numeric(10, 2),
         nullable=False
     )
 
+    # Original price before discount
     old_price = Column(
         Numeric(10, 2),
         nullable=True
+    )
+
+    # Admin-selected discount percentage
+    discount_percent = Column(
+        Numeric(5, 2),
+        nullable=False,
+        default=0,
+        server_default="0"
     )
 
     category = Column(
@@ -55,18 +72,19 @@ class Product(Base):
         server_default="0",
         nullable=False
     )
+
     emoji = Column(
-    String(30),
-    nullable=True,
-    default="🛍️",
-    server_default="🛍️"
+        String(30),
+        nullable=True,
+        default="🛍️",
+        server_default="🛍️"
     )
 
     color = Column(
-    String(20),
-    nullable=True,
-    default="#ffffff",
-    server_default="#ffffff"
+        String(20),
+        nullable=True,
+        default="#ffffff",
+        server_default="#ffffff"
     )
 
     is_active = Column(
@@ -107,5 +125,9 @@ class Product(Base):
         CheckConstraint(
             "old_price IS NULL OR old_price >= price",
             name="check_product_old_price"
+        ),
+        CheckConstraint(
+            "discount_percent >= 0 AND discount_percent <= 100",
+            name="check_product_discount_percent"
         ),
     )

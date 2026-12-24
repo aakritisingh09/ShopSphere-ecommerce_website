@@ -1,6 +1,8 @@
 
 from decimal import Decimal
 
+from pydantic import BaseModel
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,6 +34,13 @@ ALLOWED_ORDER_STATUSES = {
     "delivered",
     "cancelled"
 }
+class PaymentStatusUpdate(BaseModel):
+    payment_status: Literal[
+        "pending",
+        "paid",
+        "failed",
+        "refunded"
+    ]
 
 
 # HELPER: RESTORE STOCK
@@ -208,6 +217,60 @@ def checkout(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while placing your order."
+        )
+
+# ADMIN — UPDATE PAYMENT STATUS
+@router.patch(
+    "/{order_id}/payment-status",
+    response_model=OrderResponse
+)
+def update_payment_status(
+    order_id: int,
+    payment_data: PaymentStatusUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin)
+):
+    try:
+        order = (
+            db.query(Order)
+            .filter(Order.id == order_id)
+            .with_for_update()
+            .first()
+        )
+
+        if not order:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Order not found."
+            )
+
+        new_payment_status = payment_data.payment_status
+
+        # Prevent changing a refunded payment back to another status.
+        if order.payment_status == "refunded":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A refunded payment cannot be modified."
+            )
+
+        order.payment_status = new_payment_status
+
+        db.commit()
+
+        return get_order_with_items(db, order_id)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        print("ADMIN PAYMENT STATUS ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database error while updating payment status."
         )
 
 
@@ -403,63 +466,66 @@ def update_order_status(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while updating order status."
         )
-# ADMIN-GET ALL CUSTOMER ORDER
+
+
+# ADMIN — GET ALL CUSTOMER ORDERS
 @router.get(
     "/admin/all",
     response_model=list[OrderResponse]
 )
 def get_all_orders(
-    order_status: str | None= None,
+    order_status: str | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
     query = (
         db.query(Order)
-        .options(joinedload(Order.items))
+        .options(
+            joinedload(Order.items),
+            joinedload(Order.user)
+        )
     )
-    
+
+    # OPTIONAL STATUS FILTER
     if order_status:
         order_status = order_status.strip().lower()
+
         if order_status not in ALLOWED_ORDER_STATUSES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid order status."
             )
-            
-        query = query.filter(Order.status == order_status)
-    orders =(
-        query
-        .order_by(Order.created_at.desc())
-        .all
-    )
-    return orders
 
-# ADMIN : get all customer orders 
-@router.get("/admin/all", response_model = list[OrderResponse])
-def get_all_orders(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin)
-):
-    orders = (
-        db.query(Order)
-        .options(
-            joinedload(Order.items),
-            joinedload(Order.user)
+        query = query.filter(
+            Order.status == order_status
         )
+
+    # FETCH ALL ORDERS
+    orders = (
+        query
         .order_by(Order.created_at.desc())
         .all()
     )
+
+    # FORMAT RESPONSE
     return [
         OrderResponse(
             id=order.id,
             total_amount=order.total_amount,
             status=order.status,
             payment_status=order.payment_status,
-            payment_method=order.shipping_address,
+            payment_method=order.payment_method,
+            shipping_address=order.shipping_address,
             created_at=order.created_at,
-            items=order.created_at,
-            customer_name=order.user.full_name if order.user else None,
-            customer_email=order.user.email if order.user else None
+            items=order.items,
+            customer_name=(
+                order.user.full_name
+                if order.user else None
+            ),
+            customer_email=(
+                order.user.email
+                if order.user else None
+            )
         )
         for order in orders
     ]
