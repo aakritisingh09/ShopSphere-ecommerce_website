@@ -5,6 +5,7 @@ from sqlalchemy import (
     String,
     Boolean,
     DateTime,
+    CheckConstraint,
 )
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -15,7 +16,6 @@ from app.database import Base
 class User(Base):
     __tablename__ = "users"
 
-    # Primary Key
     id = Column(
         Integer,
         primary_key=True,
@@ -23,13 +23,11 @@ class User(Base):
         autoincrement=True
     )
 
-    # Customer Name
     full_name = Column(
         String(100),
         nullable=False
     )
 
-    # Unique Email
     email = Column(
         String(255),
         unique=True,
@@ -37,50 +35,54 @@ class User(Base):
         nullable=False
     )
 
-    # Hashed Password
     hashed_password = Column(
         String(255),
         nullable=False
     )
 
-    # User Role: user / admin
     role = Column(
         String(20),
+        nullable=False,
         default="user",
-        server_default="user",
-        nullable=False
+        server_default="user"
     )
 
-    # Account Status
     is_active = Column(
         Boolean,
+        nullable=False,
         default=True,
-        server_default="true",
-        nullable=False
+        server_default="true"
     )
 
-    # Account Creation Timestamp
     created_at = Column(
         DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False
+        nullable=False,
+        server_default=func.now()
     )
 
-    # All orders placed by this user
+    # Orders
     orders = relationship(
         "Order",
         back_populates="user"
     )
 
-    # All reviews submitted by this user
+    # Product reviews
     reviews = relationship(
         "ProductReview",
         back_populates="user",
         cascade="all, delete-orphan"
     )
-    # ALL chatbot conversations belonging to this user
+
+    # Chatbot conversations
     chat_conversations = relationship(
-    "ChatConversation",
-    back_populates="user",
-    cascade="all, delete-orphan"
+        "ChatConversation",
+        back_populates="user",
+        cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('user', 'admin')",
+            name="check_users_valid_role"
+        ),
     )

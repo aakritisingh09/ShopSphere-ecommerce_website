@@ -16,6 +16,8 @@ import {
   deleteProduct,
 } from "../api/products";
 
+import { logoutUser } from "../api/auth";
+
 import {
   LayoutDashboard,
   Users,
@@ -38,6 +40,7 @@ import {
   Save,
   Percent,
   Boxes,
+  LogOut,
 } from "lucide-react";
 
 const STATUSES = [
@@ -164,11 +167,18 @@ const AdminDashboard = () => {
     ]);
   };
 
+  // INITIAL LOAD
   useEffect(() => {
     fetchStats();
     fetchOrders("all");
     fetchProducts();
   }, []);
+
+  // ADMIN LOGOUT
+  const handleLogout = () => {
+    logoutUser();
+    window.location.href = "/";
+  };
 
   // FILTER ORDERS
   const handleFilterChange = (filter) => {
@@ -211,7 +221,9 @@ const AdminDashboard = () => {
       cancelled: [],
     };
 
-    return transitions[status] || [];
+    return transitions[
+      String(status || "").trim().toLowerCase()
+    ] || [];
   };
 
   // SEARCH ORDERS
@@ -242,7 +254,7 @@ const AdminDashboard = () => {
       maximumFractionDigits: 2,
     });
 
-  // DISCOUNTED PRICE
+  // CALCULATE DISCOUNTED PRICE
   const calculateDiscountedPrice = (originalPrice, discount) => {
     const original = Number(originalPrice);
     const percentage = Number(discount);
@@ -264,6 +276,7 @@ const AdminDashboard = () => {
     setEditingProductId(null);
     setProductForm({ ...emptyProduct });
     setProductMessage("");
+    setProductsError("");
     setShowProductForm(true);
   };
 
@@ -275,12 +288,18 @@ const AdminDashboard = () => {
 
     const currentPrice = Number(product.price || 0);
 
-    const discount =
-      product.old_price && originalPrice > 0
-        ? Math.round(
-            ((originalPrice - currentPrice) / originalPrice) * 10000
-          ) / 100
-        : 0;
+    // Calculate discount from old_price and current price.
+    // Use discount_percent as a fallback if available.
+    let discount = 0;
+
+    if (product.old_price && originalPrice > 0) {
+      discount =
+        Math.round(
+          ((originalPrice - currentPrice) / originalPrice) * 10000
+        ) / 100;
+    } else if (product.discount_percent !== undefined) {
+      discount = Number(product.discount_percent) || 0;
+    }
 
     setEditingProductId(product.id);
 
@@ -297,6 +316,7 @@ const AdminDashboard = () => {
     });
 
     setProductMessage("");
+    setProductsError("");
     setShowProductForm(true);
   };
 
@@ -362,16 +382,13 @@ const AdminDashboard = () => {
         throw new Error("Stock must be a non-negative whole number.");
       }
 
-      const sellingPrice = calculateDiscountedPrice(
-        originalPrice,
-        discount
-      );
-
+      // Backend calculates the selling price from original price
+      // and discount_percent.
       const payload = {
         name: productForm.name.trim(),
         description: productForm.description.trim() || null,
-        price: sellingPrice,
-        old_price: discount > 0 ? originalPrice : null,
+        price: originalPrice,
+        discount_percent: discount,
         category: productForm.category.trim(),
         image_url: productForm.image_url.trim() || null,
         stock,
@@ -379,7 +396,7 @@ const AdminDashboard = () => {
         color: productForm.color,
       };
 
-      if (editingProductId) {
+      if (editingProductId !== null) {
         await updateProduct(editingProductId, payload);
         setProductMessage("Product updated successfully.");
       } else {
@@ -408,14 +425,8 @@ const AdminDashboard = () => {
     }
   };
 
-  // DELETE PRODUCT — SOFT DELETE
+  // DELETE PRODUCT
   const handleDeleteProduct = async (product) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to remove "${product.name}" from the store?`
-    );
-
-    if (!confirmed) return;
-
     try {
       setDeletingProductId(product.id);
       setProductsError("");
@@ -423,12 +434,15 @@ const AdminDashboard = () => {
 
       await deleteProduct(product.id);
 
-      setProductMessage("Product removed from the store.");
+      setProducts((previous) =>
+        previous.filter((item) => item.id !== product.id)
+      );
 
-      await Promise.all([
-        fetchProducts(),
-        fetchStats(),
-      ]);
+      setProductMessage(
+        `"${product.name}" has been successfully deleted.`
+      );
+
+      await fetchStats();
     } catch (err) {
       console.error("Product delete error:", err);
 
@@ -511,14 +525,26 @@ const AdminDashboard = () => {
           </p>
         </div>
 
-        <button
-          className="admin-refresh-btn"
-          onClick={refreshDashboard}
-          disabled={loading || ordersLoading || productsLoading}
-        >
-          <RefreshCw size={17} />
-          Refresh
-        </button>
+        <div className="admin-header-actions">
+          <button
+            type="button"
+            className="admin-refresh-btn"
+            onClick={refreshDashboard}
+            disabled={loading || ordersLoading || productsLoading}
+          >
+            <RefreshCw size={17} />
+            Refresh
+          </button>
+
+          <button
+            type="button"
+            className="admin-logout-btn"
+            onClick={handleLogout}
+          >
+            <LogOut size={16} />
+            Logout
+          </button>
+        </div>
       </div>
 
       {/* DASHBOARD LOADING */}
@@ -596,6 +622,7 @@ const AdminDashboard = () => {
           </div>
 
           <button
+            type="button"
             className="admin-add-product-btn"
             onClick={openAddProduct}
           >
@@ -604,7 +631,7 @@ const AdminDashboard = () => {
           </button>
         </div>
 
-        {/* PRODUCT FEEDBACK */}
+        {/* PRODUCT SUCCESS MESSAGE */}
         {productMessage && (
           <div className="admin-success">
             <CheckCircle size={18} />
@@ -612,6 +639,7 @@ const AdminDashboard = () => {
           </div>
         )}
 
+        {/* PRODUCT ERROR MESSAGE */}
         {productsError && (
           <div className="admin-error">
             <AlertCircle size={20} />
@@ -637,13 +665,13 @@ const AdminDashboard = () => {
           </span>
         </div>
 
-        {/* PRODUCT FORM */}
+        {/* ADD / EDIT PRODUCT FORM */}
         {showProductForm && (
           <div className="admin-product-form-card">
 
             <div className="admin-product-form-header">
               <h3>
-                {editingProductId ? (
+                {editingProductId !== null ? (
                   <>
                     <Edit size={19} />
                     Edit Product
@@ -807,6 +835,7 @@ const AdminDashboard = () => {
 
               </div>
 
+              {/* LIVE PRICE PREVIEW */}
               <div className="admin-price-preview">
                 <div>
                   <span>Original Price</span>
@@ -835,6 +864,7 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
+              {/* FORM ACTIONS */}
               <div className="admin-product-form-actions">
                 <button
                   type="button"
@@ -851,9 +881,10 @@ const AdminDashboard = () => {
                   disabled={savingProduct}
                 >
                   <Save size={17} />
+
                   {savingProduct
                     ? "Saving..."
-                    : editingProductId
+                    : editingProductId !== null
                       ? "Update Product"
                       : "Add Product"}
                 </button>
@@ -907,7 +938,7 @@ const AdminDashboard = () => {
                               originalPrice) *
                             100
                           ).toFixed(2)
-                        : "0";
+                        : Number(product.discount_percent || 0).toFixed(2);
 
                     return (
                       <tr key={product.id}>
@@ -1033,9 +1064,11 @@ const AdminDashboard = () => {
           </div>
         </div>
 
+        {/* ORDER FILTERS */}
         <div className="admin-order-filters">
           {STATUSES.map((status) => (
             <button
+              type="button"
               key={status}
               className={
                 activeFilter === status

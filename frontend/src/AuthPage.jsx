@@ -19,12 +19,16 @@ import {
   resendPasswordResetOTP,
   verifyPasswordResetOTP,
   resetPassword,
+  logoutUser,
 } from "./api/auth";
 
 import "./AuthPage.css";
 
-
-function AuthPage({ onClose, onAuthenticated }) {
+function AuthPage({
+  onClose,
+  onAuthenticated,
+  allowAdminLogin = false,
+}) {
   const [isSignup, setIsSignup] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -71,20 +75,37 @@ function AuthPage({ onClose, onAuthenticated }) {
     return () => clearInterval(timer);
   }, [isOTPView, resendCountdown]);
 
-
   // =====================================================
   // COMMON ERROR HANDLER
   // =====================================================
 
   const getErrorMessage = (err, fallback) => {
-    return (
-      err.response?.data?.detail ||
-      err.response?.data?.message ||
-      err.message ||
-      fallback
-    );
-  };
+    const detail = err.response?.data?.detail;
+    const message = err.response?.data?.message;
 
+    if (typeof detail === "string") {
+      return detail;
+    }
+
+    if (Array.isArray(detail)) {
+      return detail
+        .map((item) => {
+          if (typeof item === "string") return item;
+          return item?.msg || "Invalid input.";
+        })
+        .join(", ");
+    }
+
+    if (typeof message === "string") {
+      return message;
+    }
+
+    if (typeof err.message === "string") {
+      return err.message;
+    }
+
+    return fallback;
+  };
 
   // =====================================================
   // LOGIN / REGISTRATION / PASSWORD RECOVERY
@@ -154,13 +175,24 @@ function AuthPage({ onClose, onAuthenticated }) {
         });
 
         if (!response?.user) {
-          throw new Error("Unable to authenticate your account.");
+          logoutUser();
+
+          throw new Error(
+            "Unable to authenticate your account."
+          );
         }
 
         if (
-          String(response.user.role || "").toLowerCase() === "admin"
+          String(response.user.role || "")
+            .trim()
+            .toLowerCase() === "admin"
         ) {
-          setError("Admin accounts cannot register through this form.");
+          logoutUser();
+
+          setError(
+            "Admin accounts cannot register through this form."
+          );
+
           return;
         }
 
@@ -266,19 +298,24 @@ function AuthPage({ onClose, onAuthenticated }) {
         const user = response?.user;
 
         if (!user) {
+          logoutUser();
+
           throw new Error(
             "Login successful, but user details were not returned."
           );
         }
 
-        if (
-          String(user.role || "").toLowerCase() === "admin"
+        if (!allowAdminLogin &&
+        String(user.role || "").trim().toLowerCase() === "admin"
         ) {
-          setError(
-            "Please use the authorized admin access."
-          );
-          return;
-        }
+       logoutUser();
+
+        setError(
+    "Please use the authorized admin access."
+      );
+
+  return;
+}
 
         onAuthenticated?.(user);
         onClose?.();
@@ -297,12 +334,13 @@ function AuthPage({ onClose, onAuthenticated }) {
     }
   };
 
-
   // =====================================================
   // RESEND OTP
   // =====================================================
 
   const handleResendOTP = async () => {
+    if (loading || resendCountdown > 0) return;
+
     setError("");
     setSuccess("");
     setLoading(true);
@@ -314,7 +352,6 @@ function AuthPage({ onClose, onAuthenticated }) {
         setSuccess(
           "If the recovery request is valid, a new OTP will be sent."
         );
-
       } else {
         await resendOTP(email.trim());
 
@@ -339,7 +376,6 @@ function AuthPage({ onClose, onAuthenticated }) {
     }
   };
 
-
   // =====================================================
   // CHANGE REGISTRATION EMAIL
   // =====================================================
@@ -351,7 +387,6 @@ function AuthPage({ onClose, onAuthenticated }) {
     setError("");
     setSuccess("");
   };
-
 
   // =====================================================
   // OPEN FORGOT PASSWORD
@@ -371,7 +406,6 @@ function AuthPage({ onClose, onAuthenticated }) {
     setShowConfirmPassword(false);
   };
 
-
   // =====================================================
   // BACK TO LOGIN / PREVIOUS RECOVERY STEP
   // =====================================================
@@ -389,7 +423,6 @@ function AuthPage({ onClose, onAuthenticated }) {
     setPassword("");
     setIsSignup(false);
   };
-
 
   const handleRecoveryBack = () => {
     if (recoveryStep === 2) {
@@ -413,7 +446,6 @@ function AuthPage({ onClose, onAuthenticated }) {
     handleBackToLogin();
   };
 
-
   // =====================================================
   // PAGE HEADING
   // =====================================================
@@ -430,7 +462,6 @@ function AuthPage({ onClose, onAuthenticated }) {
         ? "Create your account"
         : "Welcome back!";
 
-
   const subtitle = recoveryMode
     ? recoveryStep === 0
       ? "Enter your registered email address to recover your account."
@@ -442,7 +473,6 @@ function AuthPage({ onClose, onAuthenticated }) {
       : isSignup
         ? "Join ShopSphere and start shopping."
         : "Sign in to continue shopping with us.";
-
 
   // =====================================================
   // UI
@@ -467,13 +497,11 @@ function AuthPage({ onClose, onAuthenticated }) {
           {recoveryMode ? "Back" : "Back to Shop"}
         </button>
 
-
         {/* BRAND */}
 
         <div className="auth-brand">
           Shop<span>Sphere...</span>
         </div>
-
 
         {/* HEADING */}
 
@@ -482,12 +510,10 @@ function AuthPage({ onClose, onAuthenticated }) {
           <p>{subtitle}</p>
         </div>
 
-
         {/* SIGN IN / SIGN UP TABS */}
 
         {!otpSent && !recoveryMode && (
           <div className="auth-tabs">
-
             <button
               type="button"
               className={!isSignup ? "active" : ""}
@@ -511,10 +537,8 @@ function AuthPage({ onClose, onAuthenticated }) {
             >
               Sign Up
             </button>
-
           </div>
         )}
-
 
         {/* AUTHENTICATION FORM */}
 
@@ -704,7 +728,6 @@ function AuthPage({ onClose, onAuthenticated }) {
                 </div>
               )}
 
-
               {/* EMAIL */}
 
               <div className="auth-input-group">
@@ -729,7 +752,6 @@ function AuthPage({ onClose, onAuthenticated }) {
                   />
                 </div>
               </div>
-
 
               {/* LOGIN / REGISTRATION PASSWORD */}
 
@@ -783,7 +805,6 @@ function AuthPage({ onClose, onAuthenticated }) {
                 </div>
               )}
 
-
               {/* FORGOT PASSWORD LINK */}
 
               {!recoveryMode && !isSignup && (
@@ -797,10 +818,8 @@ function AuthPage({ onClose, onAuthenticated }) {
                   </button>
                 </div>
               )}
-
             </>
           )}
-
 
           {/* ERROR MESSAGE */}
 
@@ -810,7 +829,6 @@ function AuthPage({ onClose, onAuthenticated }) {
             </p>
           )}
 
-
           {/* SUCCESS MESSAGE */}
 
           {success && (
@@ -818,7 +836,6 @@ function AuthPage({ onClose, onAuthenticated }) {
               {success}
             </p>
           )}
-
 
           {/* SUBMIT BUTTON */}
 
@@ -841,9 +858,7 @@ function AuthPage({ onClose, onAuthenticated }) {
                     ? "Create Account"
                     : "Sign In"}
           </button>
-
         </form>
-
 
         {/* SIGNUP / LOGIN SWITCH */}
 
@@ -867,20 +882,19 @@ function AuthPage({ onClose, onAuthenticated }) {
           </p>
         )}
 
-
         {/* BACK TO LOGIN AFTER RECOVERY */}
 
-       {recoveryMode && (
-       <div className="forgot-password-page">
-       <button
-        type="button"
-        className="auth-switch recovery-login-link"
-        onClick={handleBackToLogin}
-        >
-          Back to Sign In
-        </button>
-        </div>
-     )}
+        {recoveryMode && (
+          <div className="forgot-password-page">
+            <button
+              type="button"
+              className="auth-switch recovery-login-link"
+              onClick={handleBackToLogin}
+            >
+              Back to Sign In
+            </button>
+          </div>
+        )}
 
       </div>
     </div>

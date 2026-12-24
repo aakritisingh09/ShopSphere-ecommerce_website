@@ -55,16 +55,32 @@ export const getChatHistory = async () => {
     return [];
   }
 
-  const response = await API.get(
-    `/chat/history/${conversationId}`,
-    {
-      params: {
-        session_id: getChatSessionId(),
-      },
-    }
-  );
+  try {
+    const response = await API.get(
+      `/chat/history/${conversationId}`,
+      {
+        params: {
+          session_id: getChatSessionId(),
+        },
+      }
+    );
 
-  return Array.isArray(response.data)
-    ? response.data
-    : response.data.messages || [];
+    return Array.isArray(response.data)
+      ? response.data
+      : response.data.messages || [];
+
+  } catch (error) {
+    // The saved conversation no longer exists.
+    if (error.response?.status === 404) {
+      console.warn(
+        "Previous chat conversation not found. Starting a new conversation."
+      );
+
+      localStorage.removeItem(CONVERSATION_KEY);
+
+      return [];
+    }
+
+    throw error;
+  }
 };

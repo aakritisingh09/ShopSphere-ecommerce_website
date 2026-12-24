@@ -1,65 +1,120 @@
 
 import os
+import logging
+
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 from jose import jwt
 
-
 load_dotenv()
 
+logger = logging.getLogger(__name__)
 
-SECRET_KEY = os.getenv("SECRET_KEY")
 
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
+# =========================================================
+# JWT CONFIGURATION
+# =========================================================
+
+SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+
+ALGORITHM = os.getenv("ALGORITHM", "HS256").strip().upper()
 
 try:
     ACCESS_TOKEN_EXPIRE_MINUTES = int(
-        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30").strip()
     )
-except ValueError as error:
+except (ValueError, AttributeError) as error:
     raise RuntimeError(
-        "ACCESS_TOKEN_EXPIRE_MINUTES must be an integer."
+        "ACCESS_TOKEN_EXPIRE_MINUTES must be a valid integer."
     ) from error
 
 
-if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY is missing from environment variables.")
+# =========================================================
+# CONFIGURATION VALIDATION
+# =========================================================
 
-if SECRET_KEY == "replace_this_with_a_long_random_secret":
-    raise RuntimeError("Please configure a strong SECRET_KEY.")
+if not SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY is missing. Configure it in your environment."
+    )
 
 if len(SECRET_KEY) < 32:
-    raise RuntimeError("SECRET_KEY must contain at least 32 characters.")
+    raise RuntimeError(
+        "SECRET_KEY must contain at least 32 characters."
+    )
 
-if ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
-    raise RuntimeError("Token expiration must be greater than zero.")
+if SECRET_KEY == "replace_this_with_a_long_random_secret":
+    raise RuntimeError(
+        "The default SECRET_KEY is not allowed. Configure a secure secret."
+    )
 
 if ALGORITHM != "HS256":
-    raise RuntimeError("Unsupported JWT algorithm configuration.")
+    raise RuntimeError(
+        "Unsupported JWT algorithm. Only HS256 is configured."
+    )
 
+if ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
+    raise RuntimeError(
+        "ACCESS_TOKEN_EXPIRE_MINUTES must be greater than zero."
+    )
+
+
+# =========================================================
+# CREATE ACCESS TOKEN
+# =========================================================
 
 def create_access_token(data: dict) -> str:
-    """Create a signed JWT access token with an expiration time."""
+    """
+    Create a signed JWT access token.
+
+    Required:
+        sub: User ID
+
+    Optional:
+        role: User role
+
+    Returns:
+        Encoded JWT access token.
+    """
+
+    if not isinstance(data, dict):
+        raise ValueError("Token data must be a dictionary.")
 
     to_encode = data.copy()
 
-    if "sub" not in to_encode:
+    subject = to_encode.get("sub")
+
+    if subject is None:
         raise ValueError("Token subject (sub) is required.")
 
-    to_encode["sub"] = str(to_encode["sub"])
+    subject = str(subject).strip()
 
-    expire = datetime.now(timezone.utc) + timedelta(
+    if not subject.isdigit():
+        raise ValueError("Token subject must be a valid user ID.")
+
+    to_encode["sub"] = subject
+
+    now = datetime.now(timezone.utc)
+
+    expire = now + timedelta(
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
     to_encode.update({
-        "exp": expire,
-        "iat": datetime.now(timezone.utc)
+        "iat": now,
+        "exp": expire
     })
 
-    return jwt.encode(
-        to_encode,
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
+    try:
+        encoded_jwt = jwt.encode(
+            to_encode,
+            SECRET_KEY,
+            algorithm=ALGORITHM
+        )
+
+        return encoded_jwt
+
+    except Exception:
+        logger.exception("JWT access token creation failed.")
+        raise

@@ -327,7 +327,7 @@ a {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 9px;
   padding: 14px 23px;
   border: 0;
   border-radius: 7px;
@@ -2646,6 +2646,7 @@ a {
 }
 
 .cancel-order-button {
+  margin-top: 19px;
   padding: 12px 18px;
   border: 1px solid #d84a4a;
   border-radius: 9px;

@@ -253,9 +253,11 @@ function App() {
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [page, setPage] = useState("shop");
 
-  const [isAdminRoute, setIsAdminRoute] = useState(
-    () => window.location.pathname.replace(/\/+$/, "") === "/admin"
-  );
+  const [isAdminRoute, setIsAdminRoute] = useState(() => {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+
+  return path === "/admin" || path === "/admin/dashboard";
+});
 
   const [shippingLoading, setShippingLoading] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
@@ -397,7 +399,16 @@ function App() {
         address: profileForm.address.trim(),
       });
 
-      setCurrentUser(updatedUser);
+      const normalizedUser =
+        updatedUser?.user ?? updatedUser?.data ?? updatedUser;
+
+      if (!normalizedUser || !normalizedUser.id) {
+        throw new Error(
+          "Profile update succeeded but the server returned invalid user data."
+        );
+      }
+
+      setCurrentUser(normalizedUser);
       setIsEditingProfile(false);
 
       notify("Profile updated successfully!");
@@ -427,20 +438,22 @@ function App() {
       )
       .slice(0, 4);
   };
-  // admin panel
+  // ADMIN PANEL ROUTE
   useEffect(() => {
-    const handleLocationChange = () => {
-      const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const handleLocationChange = () => {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
 
-      setIsAdminRoute(path === "/admin");
+    setIsAdminRoute(
+      path === "/admin" || path === "/admin/dashboard"
+    );
+  };
 
-    };
-    window.addEventListener("popstate", handleLocationChange);
+  window.addEventListener("popstate", handleLocationChange);
 
-    return () => {
-      window.removeEventListener("popstate", handleLocationChange);
-    };
-  }, []);
+  return () => {
+    window.removeEventListener("popstate", handleLocationChange);
+  };
+}, []);
 
   // PRODUCT MODAL SCROLL
   useEffect(() => {
@@ -903,12 +916,19 @@ function App() {
       } catch (error) {
         console.error("Session restoration failed:", error);
 
-        logoutUser();
-        setCurrentUser(null);
-        setCart([]);
-        setWishlist([]);
-        setMyOrders([]);
-        setSelectedOrder(null);
+        const status = error?.response?.status;
+
+        // Clear credentials only when the backend explicitly rejects them.
+        // Keep the token for temporary network/server failures so the user
+        // is not unnecessarily logged out during a Render cold start/outage.
+        if (status === 401 || status === 403) {
+          logoutUser();
+          setCurrentUser(null);
+          setCart([]);
+          setWishlist([]);
+          setMyOrders([]);
+          setSelectedOrder(null);
+        }
       } finally {
         setAuthLoading(false);
       }
@@ -930,33 +950,33 @@ function App() {
     if (!currentUser) {
       return (
         <AuthPage
-          onClose={() => {
-            window.history.replaceState({}, "", "/");
-            setIsAdminRoute(false);
-            setPage("shop");
-          }}
-          onAuthenticated={async () => {
-            try {
-              // Verify the logged-in user directly with the backend.
-              const verifiedUser = await getCurrentUser();
+  allowAdminLogin={true}
+  onClose={() => {
+    window.history.replaceState({}, "", "/");
+    setIsAdminRoute(false);
+    setPage("shop");
+  }}
+  onAuthenticated={async () => {
+    try {
+      const verifiedUser = await getCurrentUser();
 
-              setCurrentUser(verifiedUser);
+      setCurrentUser(verifiedUser);
 
-              console.log("Verified admin user:", verifiedUser);
-            } catch (error) {
-              console.error("Admin authentication failed:", error);
-              logoutUser();
-              setCurrentUser(null);
-              notify("Unable to verify your account. Please login again.");
-            }
-          }}
-        />
+      console.log("Verified admin user:", verifiedUser);
+    } catch (error) {
+      console.error("Admin authentication failed:", error);
+      logoutUser();
+      setCurrentUser(null);
+      notify("Unable to verify your account. Please login again.");
+    }
+  }}
+/>
       );
     }
 
     // Only admin accounts can access this route.
     if (
-      String(currentUser?.role || "").toLowerCase() !== "admin"
+      String(currentUser?.role || "").trim().toLowerCase() !== "admin"
     ) {
       return (
         <div className="admin-access-denied">
@@ -1381,9 +1401,11 @@ function App() {
         );
       }
 
-      const apiBaseUrl =
-        import.meta.env.VITE_API_URL ||
-        "https://shopsphere-ecommerce-website-1-ssiw.onrender.com";
+      const apiBaseUrl = (
+      import.meta.env.DEV
+      ? "http://127.0.0.1:8000"
+      : "https://shopsphere-ecommerce-website-1-ssiw.onrender.com"
+      ).replace(/\/+$/, "");
 
       // CREATE PAYMENT ORDER
       const createResponse = await fetch(
@@ -1582,8 +1604,10 @@ function App() {
       const { name } = event.target;
       let { value } = event.target;
 
-      if (name === "phone" || name === "pincode") {
-        value = value.replace(/\D/g, "");
+      if (name === "phone") {
+        value = value.replace(/\D/g, "").slice(0, 10);
+      } else if (name === "pincode") {
+        value = value.replace(/\D/g, "").slice(0, 6);
       }
 
       setShipping((previous) => ({

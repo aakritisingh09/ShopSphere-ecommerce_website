@@ -4,7 +4,8 @@ from sqlalchemy import (
     Integer,
     String,
     DateTime,
-    CheckConstraint
+    CheckConstraint,
+    Index,
 )
 from sqlalchemy.sql import func
 
@@ -50,25 +51,30 @@ class PasswordResetOTP(Base):
 
     attempts = Column(
         Integer,
+        nullable=False,
         default=0,
-        nullable=False
+        server_default="0"
     )
 
     last_sent_at = Column(
         DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False
+        nullable=False,
+        server_default=func.now()
     )
 
     created_at = Column(
         DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False
+        nullable=False,
+        server_default=func.now()
     )
 
     __table_args__ = (
         CheckConstraint(
             "attempts >= 0",
             name="check_password_reset_attempts_nonnegative"
+        ),
+        Index(
+            "ix_password_reset_otps_expires_at",
+            "expires_at"
         ),
     )

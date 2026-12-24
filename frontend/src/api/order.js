@@ -43,17 +43,23 @@ export const updateOrderStatus = async (orderId, newStatus) => {
     "cancelled",
   ];
 
+  const normalizedStatus = String(newStatus || "")
+    .trim()
+    .toLowerCase();
+
   if (!Number.isInteger(orderId) || orderId <= 0) {
     throw new Error("Invalid order ID.");
   }
 
-  if (!allowedStatuses.includes(newStatus)) {
-    throw new Error("Invalid order status.");
+  if (!allowedStatuses.includes(normalizedStatus)) {
+    throw new Error(
+      `Invalid order status: ${normalizedStatus || "empty"}.`
+    );
   }
 
   const response = await API.patch(
     `/orders/${orderId}/status`,
-    { status: newStatus }
+    { status: normalizedStatus }
   );
 
   return response.data;

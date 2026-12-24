@@ -1,3 +1,4 @@
+
 import hashlib
 import secrets
 import logging
@@ -24,12 +25,17 @@ from app.schemas.user import (
 from app.utils.security import hash_password, verify_password
 from app.utils.tokens import create_access_token
 from app.utils.dependencies import get_current_user
-from app.utils.otp_service import generate_otp, hash_otp, verify_otp
+from app.utils.otp_service import (
+    generate_otp,
+    hash_otp,
+    verify_otp
+)
 
 from app.utils.email_service import (
     send_otp_email,
     send_password_reset_otp_email,
 )
+
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +90,7 @@ class ResetPasswordRequest(BaseModel):
         min_length=32,
         max_length=128
     )
+
     new_password: str = Field(
         min_length=8,
         max_length=72
@@ -101,6 +108,7 @@ def get_utc_now():
 def make_aware(value):
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
+
     return value
 
 
@@ -111,6 +119,7 @@ def normalize_email(email: str) -> str:
 def check_resend_cooldown(pending, now):
     if pending.last_sent_at:
         last_sent = make_aware(pending.last_sent_at)
+
         elapsed = (now - last_sent).total_seconds()
 
         if elapsed < OTP_RESEND_SECONDS:
@@ -141,44 +150,68 @@ def hash_reset_token(token: str) -> str:
     ).hexdigest()
 
 
-
-def send_saved_otp(db, email, otp, pending, email_sender):
+def send_saved_otp(
+    db,
+    email,
+    otp,
+    pending,
+    email_sender
+):
     """
     Send OTP using the configured email provider.
-    If delivery fails, allow the user to retry immediately.
+
+    On delivery failure, restore the resend cooldown
+    so the user can retry immediately.
     """
 
     try:
         result = email_sender(email, otp)
 
-        # The email service must explicitly report failed delivery.
         if result is False:
-            raise RuntimeError("Email provider reported delivery failure.")
+            raise RuntimeError(
+                "Email provider reported delivery failure."
+            )
 
     except Exception:
         logger.exception(
-            "OTP email sending failed for registration/recovery request."
+            "OTP email delivery failed."
         )
 
         try:
             pending.last_sent_at = (
-                get_utc_now() - timedelta(seconds=OTP_RESEND_SECONDS)
+                get_utc_now()
+                - timedelta(seconds=OTP_RESEND_SECONDS)
             )
+
             db.commit()
 
         except SQLAlchemyError:
             db.rollback()
-            logger.exception("Failed to restore OTP resend cooldown.")
+
+            logger.exception(
+                "Failed to restore OTP resend cooldown."
+            )
 
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to send OTP email. Please try again later."
+            detail=(
+                "Unable to send OTP email. "
+                "Please try again later."
+            )
         )
 
 
+def get_pending_registration(db, email):
+    return (
+        db.query(EmailOTP)
+        .filter(EmailOTP.email == email)
+        .with_for_update()
+        .first()
+    )
+
 
 # =========================================================
-# REGISTER USER — SEND OTP
+# REGISTER USER
 # =========================================================
 
 @router.post("/register")
@@ -200,9 +233,7 @@ def register_user(
                 detail="Email already registered."
             )
 
-        pending = db.query(EmailOTP).filter(
-            EmailOTP.email == email
-        ).with_for_update().first()
+        pending = get_pending_registration(db, email)
 
         if pending:
             check_resend_cooldown(pending, now)
@@ -217,17 +248,24 @@ def register_user(
                 )
 
         otp = generate_otp()
-        print('otp generated successfully!')
-        password_hash = hash_password(user_data.password)
+
+        password_hash = hash_password(
+            user_data.password
+        )
 
         if pending:
             pending.full_name = user_data.full_name.strip()
             pending.hashed_password = password_hash
             pending.otp_hash = hash_otp(otp)
+
             pending.expires_at = (
                 now + timedelta(minutes=OTP_EXPIRY_MINUTES)
             )
+
             pending.last_sent_at = now
+
+            # Reset attempts for newly issued OTP.
+            pending.attempts = 0
 
         else:
             pending = EmailOTP(
@@ -241,6 +279,7 @@ def register_user(
                 attempts=0,
                 last_sent_at=now
             )
+
             db.add(pending)
 
         db.commit()
@@ -251,6 +290,7 @@ def register_user(
 
     except IntegrityError:
         db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Registration already exists. Please try again."
@@ -258,12 +298,23 @@ def register_user(
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Registration database operation failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to process registration."
         )
 
-    send_saved_otp(db, email, otp, pending, send_otp_email)
+    send_saved_otp(
+        db,
+        email,
+        otp,
+        pending,
+        send_otp_email
+    )
 
     return {
         "message": "OTP sent successfully. Please check your email."
@@ -271,7 +322,7 @@ def register_user(
 
 
 # =========================================================
-# VERIFY REGISTRATION OTP — CREATE ACCOUNT
+# VERIFY REGISTRATION OTP
 # =========================================================
 
 @router.post(
@@ -285,9 +336,7 @@ def verify_registration_otp(
     email = normalize_email(data.email)
 
     try:
-        pending = db.query(EmailOTP).filter(
-            EmailOTP.email == email
-        ).with_for_update().first()
+        pending = get_pending_registration(db, email)
 
         if not pending:
             raise HTTPException(
@@ -315,15 +364,15 @@ def verify_registration_otp(
 
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Maximum OTP attempts exceeded. "
-                    "Please register again."
-                )
+                detail="Maximum OTP attempts exceeded."
             )
 
         if not verify_otp(data.otp, pending.otp_hash):
             pending.attempts += 1
-            remaining = MAX_OTP_ATTEMPTS - pending.attempts
+
+            remaining = (
+                MAX_OTP_ATTEMPTS - pending.attempts
+            )
 
             if pending.attempts >= MAX_OTP_ATTEMPTS:
                 db.delete(pending)
@@ -333,15 +382,15 @@ def verify_registration_otp(
             if remaining <= 0:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=(
-                        "Maximum OTP attempts exceeded. "
-                        "Please register again."
-                    )
+                    detail="Maximum OTP attempts exceeded."
                 )
 
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Incorrect OTP. {remaining} attempts remaining."
+                detail=(
+                    f"Incorrect OTP. "
+                    f"{remaining} attempts remaining."
+                )
             )
 
         existing_user = db.query(User).filter(
@@ -361,11 +410,13 @@ def verify_registration_otp(
             full_name=pending.full_name,
             email=email,
             hashed_password=pending.hashed_password,
-            role="user"
+            role="user",
+            is_active=True
         )
 
         db.add(new_user)
         db.delete(pending)
+
         db.commit()
         db.refresh(new_user)
 
@@ -383,16 +434,19 @@ def verify_registration_otp(
 
     except IntegrityError:
         db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "This email may already be registered. "
-                "Please log in."
-            )
+            detail="Email already registered. Please log in."
         )
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Registration OTP verification failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to complete registration."
@@ -412,17 +466,12 @@ def resend_registration_otp(
     now = get_utc_now()
 
     try:
-        pending = db.query(EmailOTP).filter(
-            EmailOTP.email == email
-        ).with_for_update().first()
+        pending = get_pending_registration(db, email)
 
         if not pending:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=(
-                    "No pending registration found. "
-                    "Please register again."
-                )
+                detail="No pending registration found."
             )
 
         if pending.attempts >= MAX_OTP_ATTEMPTS:
@@ -431,10 +480,7 @@ def resend_registration_otp(
 
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Maximum OTP attempts exceeded. "
-                    "Please register again."
-                )
+                detail="Maximum OTP attempts exceeded."
             )
 
         check_resend_cooldown(pending, now)
@@ -442,10 +488,13 @@ def resend_registration_otp(
         otp = generate_otp()
 
         pending.otp_hash = hash_otp(otp)
+
         pending.expires_at = (
             now + timedelta(minutes=OTP_EXPIRY_MINUTES)
         )
+
         pending.last_sent_at = now
+        pending.attempts = 0
 
         db.commit()
 
@@ -455,12 +504,23 @@ def resend_registration_otp(
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Registration OTP resend failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to process OTP resend."
         )
 
-    send_saved_otp(db, email, otp, pending, send_otp_email)
+    send_saved_otp(
+        db,
+        email,
+        otp,
+        pending,
+        send_otp_email
+    )
 
     return {
         "message": "A new OTP has been sent to your email."
@@ -468,7 +528,7 @@ def resend_registration_otp(
 
 
 # =========================================================
-# FORGOT PASSWORD — SEND RESET OTP
+# FORGOT PASSWORD
 # =========================================================
 
 @router.post("/forgot-password")
@@ -490,13 +550,15 @@ def forgot_password(
             User.is_active.is_(True)
         ).first()
 
-        # Do not disclose whether an account exists.
         if not user:
             return {"message": generic_message}
 
-        pending = db.query(PasswordResetOTP).filter(
-            PasswordResetOTP.email == email
-        ).with_for_update().first()
+        pending = (
+            db.query(PasswordResetOTP)
+            .filter(PasswordResetOTP.email == email)
+            .with_for_update()
+            .first()
+        )
 
         if pending:
             check_resend_cooldown(pending, now)
@@ -507,22 +569,22 @@ def forgot_password(
 
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=(
-                        "Maximum OTP attempts exceeded. "
-                        "Please try again later."
-                    )
+                    detail="Maximum OTP attempts exceeded."
                 )
 
         otp = generate_otp()
 
         if pending:
             pending.otp_hash = hash_otp(otp)
+
             pending.expires_at = (
                 now + timedelta(minutes=OTP_EXPIRY_MINUTES)
             )
+
             pending.last_sent_at = now
             pending.verified_at = None
             pending.reset_token_hash = None
+            pending.attempts = 0
 
         else:
             pending = PasswordResetOTP(
@@ -536,6 +598,7 @@ def forgot_password(
                 attempts=0,
                 last_sent_at=now
             )
+
             db.add(pending)
 
         db.commit()
@@ -546,12 +609,23 @@ def forgot_password(
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Forgot password database operation failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to process password recovery."
         )
 
-    send_saved_otp(db, email, otp, pending, send_password_reset_otp_email)
+    send_saved_otp(
+        db,
+        email,
+        otp,
+        pending,
+        send_password_reset_otp_email
+    )
 
     return {"message": generic_message}
 
@@ -569,9 +643,12 @@ def resend_password_reset_otp(
     now = get_utc_now()
 
     try:
-        pending = db.query(PasswordResetOTP).filter(
-            PasswordResetOTP.email == email
-        ).with_for_update().first()
+        pending = (
+            db.query(PasswordResetOTP)
+            .filter(PasswordResetOTP.email == email)
+            .with_for_update()
+            .first()
+        )
 
         user = db.query(User).filter(
             User.email == email,
@@ -592,10 +669,7 @@ def resend_password_reset_otp(
 
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Maximum OTP attempts exceeded. "
-                    "Please start again."
-                )
+                detail="Maximum OTP attempts exceeded."
             )
 
         check_resend_cooldown(pending, now)
@@ -603,12 +677,15 @@ def resend_password_reset_otp(
         otp = generate_otp()
 
         pending.otp_hash = hash_otp(otp)
+
         pending.expires_at = (
             now + timedelta(minutes=OTP_EXPIRY_MINUTES)
         )
+
         pending.last_sent_at = now
         pending.verified_at = None
         pending.reset_token_hash = None
+        pending.attempts = 0
 
         db.commit()
 
@@ -618,12 +695,23 @@ def resend_password_reset_otp(
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Password reset OTP resend failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to resend password reset OTP."
         )
 
-    send_saved_otp(db, email, otp, pending, send_password_reset_otp_email)
+    send_saved_otp(
+        db,
+        email,
+        otp,
+        pending,
+        send_password_reset_otp_email
+    )
 
     return {
         "message": "A new password reset OTP has been sent."
@@ -631,7 +719,7 @@ def resend_password_reset_otp(
 
 
 # =========================================================
-# VERIFY PASSWORD RESET OTP — ISSUE RESET TOKEN
+# VERIFY PASSWORD RESET OTP
 # =========================================================
 
 @router.post("/verify-reset-otp")
@@ -642,9 +730,12 @@ def verify_password_reset_otp(
     email = normalize_email(data.email)
 
     try:
-        pending = db.query(PasswordResetOTP).filter(
-            PasswordResetOTP.email == email
-        ).with_for_update().first()
+        pending = (
+            db.query(PasswordResetOTP)
+            .filter(PasswordResetOTP.email == email)
+            .with_for_update()
+            .first()
+        )
 
         if not pending:
             raise HTTPException(
@@ -675,15 +766,15 @@ def verify_password_reset_otp(
 
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    "Maximum OTP attempts exceeded. "
-                    "Please start again."
-                )
+                detail="Maximum OTP attempts exceeded."
             )
 
         if not verify_otp(data.otp, pending.otp_hash):
             pending.attempts += 1
-            remaining = MAX_OTP_ATTEMPTS - pending.attempts
+
+            remaining = (
+                MAX_OTP_ATTEMPTS - pending.attempts
+            )
 
             if pending.attempts >= MAX_OTP_ATTEMPTS:
                 db.delete(pending)
@@ -693,31 +784,34 @@ def verify_password_reset_otp(
             if remaining <= 0:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=(
-                        "Maximum OTP attempts exceeded. "
-                        "Please start again."
-                    )
+                    detail="Maximum OTP attempts exceeded."
                 )
 
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Incorrect OTP. {remaining} attempts remaining."
+                detail=(
+                    f"Incorrect OTP. "
+                    f"{remaining} attempts remaining."
+                )
             )
 
-        # Generate a secure, one-time reset token.
         reset_token = secrets.token_urlsafe(48)
 
         pending.verified_at = now
-        pending.reset_token_hash = hash_reset_token(reset_token)
+
+        pending.reset_token_hash = hash_reset_token(
+            reset_token
+        )
+
+        # Reset token receives its own ten-minute expiry.
+        pending.expires_at = (
+            now + timedelta(minutes=RESET_TOKEN_EXPIRY_MINUTES)
+        )
 
         db.commit()
 
-        # Return the raw token only once.
         return {
-            "message": (
-                "OTP verified successfully. "
-                "You can now set a new password."
-            ),
+            "message": "OTP verified successfully.",
             "reset_token": reset_token
         }
 
@@ -727,6 +821,11 @@ def verify_password_reset_otp(
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Password reset OTP verification failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to verify password reset OTP."
@@ -734,7 +833,7 @@ def verify_password_reset_otp(
 
 
 # =========================================================
-# RESET PASSWORD — CONSUME RESET TOKEN
+# RESET PASSWORD
 # =========================================================
 
 @router.post("/reset-password")
@@ -745,17 +844,19 @@ def reset_password(
     token_hash = hash_reset_token(data.reset_token)
 
     try:
-        pending = db.query(PasswordResetOTP).filter(
-            PasswordResetOTP.reset_token_hash == token_hash
-        ).with_for_update().first()
+        pending = (
+            db.query(PasswordResetOTP)
+            .filter(
+                PasswordResetOTP.reset_token_hash == token_hash
+            )
+            .with_for_update()
+            .first()
+        )
 
         if not pending:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "Invalid or expired password reset authorization. "
-                    "Please verify your OTP again."
-                )
+                detail="Invalid or expired password reset token."
             )
 
         now = get_utc_now()
@@ -773,16 +874,18 @@ def reset_password(
 
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "Password reset authorization expired. "
-                    "Please start again."
-                )
+                detail="Password reset authorization expired."
             )
 
-        user = db.query(User).filter(
-            User.email == pending.email,
-            User.is_active.is_(True)
-        ).with_for_update().first()
+        user = (
+            db.query(User)
+            .filter(
+                User.email == pending.email,
+                User.is_active.is_(True)
+            )
+            .with_for_update()
+            .first()
+        )
 
         if not user:
             db.delete(pending)
@@ -790,13 +893,14 @@ def reset_password(
 
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Unable to reset password. Please start again."
+                detail="Unable to reset password."
             )
 
-        # Hash the new password using the existing security utility.
-        user.hashed_password = hash_password(data.new_password)
+        user.hashed_password = hash_password(
+            data.new_password
+        )
 
-        # Delete the reset record so the token cannot be reused.
+        # Consume the reset token.
         db.delete(pending)
 
         db.commit()
@@ -814,6 +918,11 @@ def reset_password(
 
     except SQLAlchemyError:
         db.rollback()
+
+        logger.exception(
+            "Password reset failed."
+        )
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to reset password."
@@ -821,7 +930,7 @@ def reset_password(
 
 
 # =========================================================
-# LOGIN USER
+# LOGIN
 # =========================================================
 
 @router.post(
@@ -863,7 +972,7 @@ def login_user(
 
 
 # =========================================================
-# GET CURRENT USER PROFILE
+# CURRENT USER PROFILE
 # =========================================================
 
 @router.get(
