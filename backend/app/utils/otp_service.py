@@ -13,15 +13,13 @@ def generate_otp() -> str:
 def hash_otp(otp: str) -> str:
     """Hash OTP using HMAC-SHA256 and a server-side secret."""
 
+    if not isinstance(otp, str) or len(otp) != 6 or not otp.isdigit():
+        raise ValueError("OTP must contain exactly 6 digits.")
+
     secret = os.getenv("OTP_HASH_SECRET")
 
     if not secret:
-        raise RuntimeError(
-            "OTP_HASH_SECRET is missing from environment variables."
-        )
-
-    if not isinstance(otp, str) or len(otp) != 6 or not otp.isdigit():
-        raise ValueError("OTP must contain exactly 6 digits.")
+        raise RuntimeError("OTP_HASH_SECRET is missing.")
 
     return hmac.new(
         secret.encode("utf-8"),
@@ -31,7 +29,10 @@ def hash_otp(otp: str) -> str:
 
 
 def verify_otp(otp: str, stored_hash: str) -> bool:
-    """Verify OTP using constant-time hash comparison."""
+    """Verify OTP using constant-time comparison."""
+
+    if not isinstance(otp, str):
+        return False
 
     if not isinstance(stored_hash, str):
         return False
@@ -44,5 +45,5 @@ def verify_otp(otp: str, stored_hash: str) -> bool:
             stored_hash
         )
 
-    except ValueError:
+    except (ValueError, RuntimeError):
         return False
