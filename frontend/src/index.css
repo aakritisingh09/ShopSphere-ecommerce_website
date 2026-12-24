@@ -1425,6 +1425,50 @@ a {
   opacity: 0.6;
   cursor: not-allowed;
 }
+.cart-product-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cart-product-link:hover {
+  color: #6c4ce4;
+}
+
+.cart-product-image-button {
+  border: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cart-product-image-button:hover {
+  transform: scale(1.05);
+}
+
+.product-card {
+  cursor: pointer;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.product-card:hover {
+  transform: translateY(-5px);
+}
+
+.product-card:focus-visible {
+  outline: 2px solid #b45309;
+  outline-offset: 4px;
+}
+
 
 /* =========================================
    SIDE PANEL SCROLLING
@@ -1952,6 +1996,29 @@ a {
   font-size: 12px;
   font-weight: 400;
 }
+.footer-contact {
+  margin: 20px 0;
+  text-align: center;
+}
+
+.footer-contact h3 {
+  margin-bottom: 12px;
+  font-size: 18px;
+}
+
+.footer-contact p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.footer-contact a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.footer-contact a:hover {
+  text-decoration: underline;
+}
 
 .footer .copyright {
   margin-top: 28px;
@@ -1963,14 +2030,14 @@ a {
 
 /* Above the sticky header (z-index 1000). */
 .overlay {
-   position: fixed !important;
+  position: fixed !important;
   top: 130px !important; /* Total height of both navbar rows */
   left: 0;
   right: 0;
   bottom: 0;
 
   width: 100%;
-  height: calc(100dvh - 130px);
+  height: calc(100dvh - 120px);
 
   z-index: 900;
   display: flex;
@@ -1988,7 +2055,7 @@ a {
   max-height: 100%;
 
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
 
   margin: 0;
   padding: 5px;

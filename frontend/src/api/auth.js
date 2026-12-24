@@ -67,3 +67,37 @@ export const getCurrentUser = async () => {
 export const logoutUser = () => {
   localStorage.removeItem("access_token");
 };
+
+// forgot password - request otp
+export const requestPasswordReset = async (email) =>{
+  const response = await API.post("/auth/forgot-password", {
+    email: email.trim(),
+  });
+  return response.data;
+};
+
+// resend password rest otp
+export const resendPasswordResetOTP = async (email) => {
+  const response = await API.post(
+    "/auth/resend-password-reset-otp",
+    {
+      email: email.trime(),
+    }
+  );
+  return response.data;
+};
+// verify password reset otp
+export const verifyPasswordResetOTP = async (data) => {
+  const response = await API.post(
+    "/auth/verify-reset-otp",
+  );
+  return response.data;
+};
+// reset password
+export const resetPassword = async (data) => {
+  const response = await API.post(
+    "/auth/reset-password",
+    data
+  );
+  return response.data;
+};

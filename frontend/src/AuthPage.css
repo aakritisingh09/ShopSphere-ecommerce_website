@@ -280,3 +280,79 @@
     font-size: 28px;
   }
 }
+
+/* =============================================
+   FORGOT PASSWORD
+============================================= */
+/* FORGOT PASSWORD PAGE POSITION */
+
+
+.forgot-password-row {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  margin-top: -8px;
+  margin-bottom: 8px;
+}
+
+.forgot-password-link {
+  border: none;
+  background: transparent;
+  color: #9b6b35;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  transition: color 0.2s ease;
+}
+
+.forgot-password-link:hover {
+  color: #70451f;
+  text-decoration: underline;
+}
+
+.auth-password-hint {
+  font-size: 12px;
+  color: #777;
+  margin-top: -8px;
+}
+
+.recovery-login-link {
+  display: block;
+  margin: 16px auto 0;
+  text-align: center;
+}
+
+.forgot-password-link:focus-visible,
+.recovery-login-link:focus-visible {
+  outline: 2px solid #9b6b35;
+  outline-offset: 3px;
+}
+/* BACK TO SIGN IN BUTTON — PASSWORD RECOVERY */
+
+.recovery-login-link {
+  display: block;
+  width: fit-content;
+  margin: 16px auto 0;
+  padding: 8px 16px;
+  border: none;
+  background: transparent;
+  color: #9b6b35;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.recovery-login-link:hover {
+  color: #70451f;
+  text-decoration: underline;
+  transform: translateY(-1px);
+}
+
+.recovery-login-link:focus-visible {
+  outline: 2px solid #9b6b35;
+  outline-offset: 3px;
+  border-radius: 4px;
+}

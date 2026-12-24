@@ -1,5 +1,7 @@
 
 import AuthPage from "./AuthPage";
+import AdminDashboard from "./pages/AdminDashboard";
+import ShopSphereChatbot from "../components/ShopSphereChatbot";
 import {
   checkoutOrder,
   getMyOrders,
@@ -70,7 +72,6 @@ const categoryMap = {
   ACCESSORIES: "Accessories",
   BEAUTY: "Beauty",
   "HOME & LIVING": "Home & Living",
-  STUDIO: "All",
 };
 
 const formatPrice = (amount) =>
@@ -140,7 +141,6 @@ const getProductVisual = (product) => {
   };
 };
 
-// Customer order progress helper.
 function getOrderProgress(status) {
   const steps = ["pending", "processing", "shipped", "delivered"];
   const currentStatus = String(status || "").toLowerCase();
@@ -160,7 +160,6 @@ function getOrderProgress(status) {
   };
 }
 
-// Customer order timeline.
 function OrderTimeline({ status }) {
   const progress = getOrderProgress(status);
 
@@ -188,7 +187,9 @@ function OrderTimeline({ status }) {
             {index <= progress.currentIndex ? "✓" : index + 1}
           </span>
 
-          <span>{step.charAt(0).toUpperCase() + step.slice(1)}</span>
+          <span>
+            {step.charAt(0).toUpperCase() + step.slice(1)}
+          </span>
         </div>
       ))}
     </div>
@@ -211,132 +212,54 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
-  
 
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [page, setPage] = useState("shop");
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () => window.location.pathname.replace(/\/+$/, "") === "/admin"
+  );
   const [shippingLoading, setShippingLoading] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
 
-  // Customer order tracking state.
+  // Customer order tracking.
   const [myOrders, setMyOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
   const [cancellingOrderId, setCancellingOrderId] = useState(null);
-  // ADMIN DASHBOARD STATE
-// const [adminOrders, setAdminOrders] = useState([]);
-// const [adminLoading, setAdminLoading] = useState(false);
-// const [adminFilter, setAdminFilter] = useState("all");
-// const [updatingAdminOrderId, setUpdatingAdminOrderId] = useState(null);
+
   const [dashboardSection, setDashboardSection] = useState("dashboard");
-  function openCustomerDashboard(section = "dashboard") {
-  if (!currentUser) {
-    setActivePanel("profile");
-    return;
-  }
+  const [pendingDashboardSection, setPendingDashboardSection] =
+    useState("dashboard");
 
-  setDashboardSection(section);
-  setActivePanel("");
-  setPage("customer-dashboard");
-
-  if (section === "orders" || section === "tracking") {
-    loadMyOrders();
-  }
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
+  console.log("CURRENT USER:", currentUser);
+  console.log("CURRENT USER ROLE:", currentUser?.role);
+
   const [profileForm, setProfileForm] = useState({
-  full_name: "",
-  email: "",
-  phone: "",
-  address: "",
-  });
-  const handleEditProfile = () => {
-  setProfileForm({
-    full_name: currentUser?.full_name || "",
-    email: currentUser?.email || "",
-    phone: currentUser?.phone || "",
-    address: currentUser?.address || "",
+    full_name: "",
+    email: "",
+    phone: "",
+    address: "",
   });
 
-  setIsEditingProfile(true);
-};
-const handleProfileChange = (e) => {
-  const { name, value } = e.target;
-
-  setProfileForm((prev) => ({
-    ...prev,
-    [name]: value,
-  }));
-};
-const handleProfileUpdate = async (e) => {
-  e.preventDefault();
-
-  if (!profileForm.full_name.trim()) {
-    notify("Please enter your full name.");
-    return;
-  }
-
-  if (!profileForm.email.trim()) {
-    notify("Please enter your email.");
-    return;
-  }
-
-  try {
-    setProfileLoading(true);
-
-    const updatedUser = await updateProfile({
-      full_name: profileForm.full_name.trim(),
-      email: profileForm.email.trim(),
-      phone: profileForm.phone.trim(),
-      address: profileForm.address.trim(),
-    });
-
-    setCurrentUser(updatedUser);
-    setIsEditingProfile(false);
-
-    notify("Profile updated successfully!");
-  } catch (error) {
-    console.error("Profile update error:", error);
-
-    notify(
-      error.response?.data?.detail ||
-      "Unable to update profile. Please try again."
-    );
-  } finally {
-    setProfileLoading(false);
-  }
-};
   const [wishlistUpdating, setWishlistUpdating] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
 
-  // Local review storage until a persistent review API exists.
+  // Local review storage.
   const [reviews, setReviews] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("shopsphere_reviews") || "{}");
+      return JSON.parse(
+        localStorage.getItem("shopsphere_reviews") || "{}"
+      );
     } catch {
       return {};
     }
   });
-
-  // Get recommended products from the same category.
-  const getRecommendations = (product) => {
-    if (!product) return [];
-
-    return products
-      .filter(
-        (item) =>
-          item.id !== product.id &&
-          item.category === product.category
-      )
-      .slice(0, 4);
-  };
 
   const [shipping, setShipping] = useState({
     full_name: "",
@@ -351,7 +274,132 @@ const handleProfileUpdate = async (e) => {
     instructions: "",
   });
 
-  // Scroll product details modal to top whenever selected product changes.
+  function notify(message) {
+    setNotification("");
+    setTimeout(() => setNotification(message), 0);
+  }
+
+  // CUSTOMER DASHBOARD NAVIGATION
+  function openCustomerDashboard(section = "dashboard") {
+    if (!currentUser) {
+      setPendingDashboardSection(section);
+      setActivePanel("profile");
+      return;
+    }
+
+    setDashboardSection(section);
+    setPendingDashboardSection("dashboard");
+    setActivePanel("");
+    setPage("customer-dashboard");
+
+    if (section === "cart") {
+      loadBackendCart();
+    }
+
+    if (section === "wishlist") {
+      loadBackendWishlist();
+    }
+
+    if (section === "orders" || section === "tracking") {
+      loadMyOrders();
+    }
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  }
+
+  // PROFILE
+  const handleEditProfile = () => {
+    setProfileForm({
+      full_name: currentUser?.full_name || "",
+      email: currentUser?.email || "",
+      phone: currentUser?.phone || "",
+      address: currentUser?.address || "",
+    });
+
+    setIsEditingProfile(true);
+  };
+
+  const handleProfileChange = (event) => {
+    const { name, value } = event.target;
+
+    setProfileForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  const handleProfileUpdate = async (event) => {
+    event.preventDefault();
+
+    if (!profileForm.full_name.trim()) {
+      notify("Please enter your full name.");
+      return;
+    }
+
+    if (!profileForm.email.trim()) {
+      notify("Please enter your email.");
+      return;
+    }
+
+    try {
+      setProfileLoading(true);
+
+      const updatedUser = await updateProfile({
+        full_name: profileForm.full_name.trim(),
+        email: profileForm.email.trim(),
+        phone: profileForm.phone.trim(),
+        address: profileForm.address.trim(),
+      });
+
+      setCurrentUser(updatedUser);
+      setIsEditingProfile(false);
+
+      notify("Profile updated successfully!");
+    } catch (error) {
+      console.error("Profile update error:", error);
+
+      notify(
+        getErrorMessage(
+          error,
+          "Unable to update profile. Please try again."
+        )
+      );
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  // PRODUCT RECOMMENDATIONS
+  const getRecommendations = (product) => {
+    if (!product) return [];
+
+    return products
+      .filter(
+        (item) =>
+          Number(item.id) !== Number(product.id) &&
+          item.category === product.category
+      )
+      .slice(0, 4);
+  };
+  // admin panel
+  useEffect(() => {
+    const handleLocationChange = () => {
+      const path = window.location.pathname.replace(/\/+$/, "") || "/";
+
+      setIsAdminRoute(path === "/admin");
+
+    };
+    window.addEventListener("popstate", handleLocationChange);
+
+    return () => {
+      window.removeEventListener("popstate", handleLocationChange);
+    };
+  }, []);
+
+  // PRODUCT MODAL SCROLL
   useEffect(() => {
     if (selectedProduct && productModalRef.current) {
       productModalRef.current.scrollTo({
@@ -361,26 +409,33 @@ const handleProfileUpdate = async (e) => {
     }
   }, [selectedProduct]);
 
-  // Save reviews outside the state updater.
+  // SAVE REVIEWS
   useEffect(() => {
     try {
-      localStorage.setItem("shopsphere_reviews", JSON.stringify(reviews));
+      localStorage.setItem(
+        "shopsphere_reviews",
+        JSON.stringify(reviews)
+      );
     } catch {
       // Ignore storage errors.
     }
   }, [reviews]);
 
-  // Notification auto-dismiss.
+  // NOTIFICATION AUTO DISMISS
   useEffect(() => {
     if (!notification) return;
 
-    const timer = setTimeout(() => setNotification(""), 3000);
+    const timer = setTimeout(() => {
+      setNotification("");
+    }, 3000);
+
     return () => clearTimeout(timer);
   }, [notification]);
 
-  // Lock page scroll while a modal or side panel is open.
+  // LOCK BODY SCROLL
   useEffect(() => {
     const isOpen = Boolean(selectedProduct || activePanel);
+
     document.body.style.overflow = isOpen ? "hidden" : "";
 
     function onKeyDown(event) {
@@ -398,171 +453,203 @@ const handleProfileUpdate = async (e) => {
     };
   }, [selectedProduct, activePanel]);
 
-  function notify(message) {
-    setNotification("");
-    setTimeout(() => setNotification(message), 0);
-  }
+    // LOAD PRODUCTS
+    async function loadProducts() {
+      try {
+        console.log("Fetching products...");
 
-  // PRODUCTS
-  async function loadProducts() {
-    try {
-      console.log("Fetching products...");
+        const response = await getProducts();
 
-      const response = await getProducts();
+        console.log("Products API response:", response);
 
-      console.log("Products API response:", response);
+        const data = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.data)
+          ? response.data
+          : Array.isArray(response?.products)
+          ? response.products
+          : Array.isArray(response?.items)
+          ? response.items
+          : Array.isArray(response?.data?.products)
+          ? response.data.products
+          : Array.isArray(response?.data?.items)
+          ? response.data.items
+          : [];
 
-      const data = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response?.products)
-        ? response.products
-        : Array.isArray(response?.items)
-        ? response.items
-        : Array.isArray(response?.data?.products)
-        ? response.data.products
-        : Array.isArray(response?.data?.items)
-        ? response.data.items
-        : [];
+        const mappedProducts = data.map((product) => {
+          const visual = getProductVisual(product);
 
-      console.log("Extracted products:", data);
+          return {
+            ...product,
+            id: product.id,
+            name: product.name || product.title || "Product",
+            category: product.category || "Other",
+            description: product.description || "",
+            price: Number(product.price || 0),
+            oldPrice: Number(
+              product.old_price ??
+                product.oldPrice ??
+                product.price ??
+                0
+            ),
+            rating: Number(product.rating || 4.5),
+            emoji: product.emoji || visual.emoji,
+            color: product.color || visual.color,
+            stock: Number(product.stock ?? 0),
+          };
+        });
 
-      if (data.length === 0) {
-        console.warn("API returned no products.");
+        setProducts(mappedProducts);
+      } catch (error) {
+        console.error("PRODUCT LOADING ERROR:", error);
+        console.error("API error response:", error?.response?.data);
+
+        setProducts([]);
+
+        notify(
+          getErrorMessage(
+            error,
+            "Unable to load products. Check backend connection."
+          )
+        );
       }
-
-      const mappedProducts = data.map((product) => {
-        const visual = getProductVisual(product);
-
-        return {
-          ...product,
-          id: product.id,
-          name: product.name || product.title || "Product",
-          category: product.category || "Other",
-          description: product.description || "",
-          price: Number(product.price || 0),
-          oldPrice: Number(
-            product.old_price ??
-              product.oldPrice ??
-              product.price ??
-              0
-          ),
-          rating: Number(product.rating || 4.5),
-          emoji: product.emoji || visual.emoji,
-          color: product.color || visual.color,
-          stock: Number(product.stock ?? 0),
-        };
-      });
-
-      setProducts(mappedProducts);
-    } catch (error) {
-      console.error("PRODUCT LOADING ERROR:", error);
-      console.error("API error response:", error?.response?.data);
-
-      setProducts([]);
-      notify(
-        getErrorMessage(
-          error,
-          "Unable to load products. Check backend connection."
-        )
-      );
     }
-  }
 
-  // CART
-  async function loadBackendCart() {
-    try {
-      const response = await getCart();
+    // LOAD BACKEND CART
+    async function loadBackendCart() {
+      try {
+        const response = await getCart();
 
-      const cartItems = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.items)
-        ? response.items
-        : Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response?.data?.items)
-        ? response.data.items
-        : [];
+        const cartItems = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.items)
+          ? response.items
+          : Array.isArray(response?.data)
+          ? response.data
+          : Array.isArray(response?.data?.items)
+          ? response.data.items
+          : [];
 
-      let catalog = products;
+        let catalog = products;
 
-      const needsStockLookup = cartItems.some(
-        (item) => item.product?.stock == null && item.stock == null
-      );
+        const needsStockLookup = cartItems.some(
+          (item) =>
+            item.product?.stock == null &&
+            item.stock == null
+        );
 
-      if (needsStockLookup) {
-        try {
-          const productsResponse = await getProducts();
+        if (needsStockLookup) {
+          try {
+            const productsResponse = await getProducts();
 
-          catalog = Array.isArray(productsResponse)
-            ? productsResponse
-            : Array.isArray(productsResponse?.data)
-            ? productsResponse.data
-            : Array.isArray(productsResponse?.products)
-            ? productsResponse.products
-            : Array.isArray(productsResponse?.items)
-            ? productsResponse.items
-            : Array.isArray(productsResponse?.data?.products)
-            ? productsResponse.data.products
-            : catalog;
-        } catch (error) {
-          console.error("Could not fetch product stock:", error);
+            catalog = Array.isArray(productsResponse)
+              ? productsResponse
+              : Array.isArray(productsResponse?.data)
+              ? productsResponse.data
+              : Array.isArray(productsResponse?.products)
+              ? productsResponse.products
+              : Array.isArray(productsResponse?.items)
+              ? productsResponse.items
+              : catalog;
+          } catch (error) {
+            console.error("Could not fetch product stock:", error);
+          }
         }
+
+        const items = cartItems.map((item) => {
+          const product = item.product || {};
+
+          const productId = Number(
+            product.id ?? item.product_id
+          );
+
+          const catalogProduct = catalog.find(
+            (productItem) =>
+              Number(productItem.id) === productId
+          );
+
+          const mergedProduct = {
+            ...catalogProduct,
+            ...product,
+          };
+
+          const visual = getProductVisual(mergedProduct);
+
+          const availableStock =
+            product.stock ??
+            catalogProduct?.stock ??
+            item.stock ??
+            0;
+
+          const price = Number(
+            product.price ??
+              catalogProduct?.price ??
+              0
+          );
+
+          const quantity = Number(item.quantity || 0);
+
+          return {
+            id: productId,
+            cartItemId: item.id,
+
+            name:
+              product.name ||
+              catalogProduct?.name ||
+              "Product",
+
+            category:
+              product.category ||
+              catalogProduct?.category ||
+              "Other",
+
+            description:
+              product.description ||
+              catalogProduct?.description ||
+              "",
+
+            price,
+
+            oldPrice: Number(
+              product.old_price ??
+                product.oldPrice ??
+                catalogProduct?.oldPrice ??
+                price
+            ),
+
+            rating: Number(
+              product.rating ??
+                catalogProduct?.rating ??
+                4.5
+            ),
+
+            quantity,
+            stock: Number(availableStock),
+
+            emoji:
+              product.emoji ||
+              catalogProduct?.emoji ||
+              visual.emoji,
+
+            color:
+              product.color ||
+              catalogProduct?.color ||
+              visual.color,
+
+            subtotal: Number(
+              item.subtotal ?? price * quantity
+            ),
+          };
+        });
+
+        setCart(items);
+      } catch (error) {
+        console.error("Cart loading failed:", error);
+        notify("Unable to load your cart. Please try again.");
       }
-
-      const items = cartItems.map((item) => {
-        const product = item.product || {};
-
-        const productId = Number(product.id ?? item.product_id);
-
-        const catalogProduct = catalog.find(
-          (p) => Number(p.id) === productId
-        );
-
-        const mergedProduct = {
-          ...catalogProduct,
-          ...product,
-        };
-
-        const visual = getProductVisual(mergedProduct);
-
-        const availableStock =
-          product.stock ??
-          catalogProduct?.stock ??
-          item.stock ??
-          0;
-
-        const price = Number(
-          product.price ?? catalogProduct?.price ?? 0
-        );
-
-        const quantity = Number(item.quantity || 0);
-
-        return {
-          id: productId,
-          cartItemId: item.id,
-          name: product.name || catalogProduct?.name || "Product",
-          category:
-            product.category || catalogProduct?.category || "Other",
-          price,
-          quantity,
-          stock: Number(availableStock),
-          emoji: product.emoji || catalogProduct?.emoji || visual.emoji,
-          color: product.color || catalogProduct?.color || visual.color,
-          subtotal: Number(item.subtotal ?? price * quantity),
-        };
-      });
-
-      console.log("Updated cart with stock:", items);
-      setCart(items);
-    } catch (error) {
-      console.error("Cart loading failed:", error);
-      notify("Unable to load your cart. Please try again.");
     }
-  }
 
-  // WISHLIST
+  // LOAD WISHLIST
   async function loadBackendWishlist() {
     try {
       const response = await getWishlist();
@@ -576,8 +663,13 @@ const handleProfileUpdate = async (e) => {
         : [];
 
       const productIds = items
-        .map((item) => item.product?.id ?? item.product_id)
-        .filter((id) => id !== undefined && id !== null)
+        .map(
+          (item) =>
+            item.product?.id ?? item.product_id
+        )
+        .filter(
+          (id) => id !== undefined && id !== null
+        )
         .map(Number);
 
       setWishlist([...new Set(productIds)]);
@@ -593,14 +685,16 @@ const handleProfileUpdate = async (e) => {
   }, []);
 
   // CUSTOMER ORDER TRACKING
-  async function loadMyOrders() {
+  async function loadMyOrders(showLoader = true) {
     if (!currentUser) {
       setMyOrders([]);
       return;
     }
 
     try {
-      setOrdersLoading(true);
+      if (showLoader) {
+        setOrdersLoading(true);
+      }
 
       const response = await getMyOrders();
 
@@ -615,85 +709,76 @@ const handleProfileUpdate = async (e) => {
         : [];
 
       setMyOrders(orders);
-    } catch (error) {
-      console.error("Unable to load customer orders:", error);
 
-      setMyOrders([]);
-      notify(getErrorMessage(error, "Unable to load your orders."));
+      if (selectedOrder?.id) {
+        const latestSelectedOrder = await getOrderById(
+          selectedOrder.id
+        );
+
+        setSelectedOrder(latestSelectedOrder);
+      }
+    } catch (error) {
+      console.error(
+        "Unable to load customer orders:",
+        error
+      );
+
+      if (showLoader) {
+        notify(
+          getErrorMessage(
+            error,
+            "Unable to load your orders."
+          )
+        );
+      }
     } finally {
-      setOrdersLoading(false);
+      if (showLoader) {
+        setOrdersLoading(false);
+      }
     }
   }
+
   useEffect(() => {
-  if (currentUser) {
+    if (!currentUser) {
+      setMyOrders([]);
+      setSelectedOrder(null);
+      return;
+    }
+
     loadMyOrders();
-  } else {
-    setMyOrders([]);
-  }
-   }, [currentUser]);
-//   // ADMIN — LOAD ALL CUSTOMER ORDERS
-// async function loadAdminOrders(filter = adminFilter) {
-//   if (String(currentUser?.role || "").toLowerCase() !== "admin") {
-//     notify("Admin access required.");
-//     return;
-//   }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser]);
 
-//   try {
-//     setAdminLoading(true);
+  // REFRESH ORDER STATUS EVERY 10 SECONDS WHILE VIEWING ORDERS
+  useEffect(() => {
+    const isViewingOrders =
+      page === "customer-dashboard" &&
+      ["orders", "tracking"].includes(dashboardSection);
 
-//     const params =
-//       filter === "all" ? {} : { order_status: filter };
+    const isViewingOrderPanel =
+      activePanel === "orders";
 
-//     const response = await API.get("/orders/admin/all", {
-//       params,
-//     });
+    if (
+      !currentUser ||
+      (!isViewingOrders && !isViewingOrderPanel)
+    ) {
+      return;
+    }
 
-//     setAdminOrders(
-//       Array.isArray(response.data) ? response.data : []
-//     );
-//   } catch (error) {
-//     console.error("Admin orders loading failed:", error);
+    const interval = setInterval(() => {
+      loadMyOrders(false);
+    }, 10000);
 
-//     setAdminOrders([]);
+    return () => clearInterval(interval);
+  }, [
+    currentUser,
+    page,
+    dashboardSection,
+    activePanel,
+    selectedOrder?.id,
+  ]);
 
-//     notify(
-//       getErrorMessage(
-//         error,
-//         "Unable to load admin orders."
-//       )
-//     );
-//   } finally {
-//     setAdminLoading(false);
-//   }
-// }
-
-// // ADMIN — UPDATE ORDER STATUS
-// async function handleAdminStatusChange(orderId, newStatus) {
-//   try {
-//     setUpdatingAdminOrderId(orderId);
-
-//     await API.patch(`/orders/${orderId}/status`, {
-//       status: newStatus,
-//     });
-
-//     await loadAdminOrders(adminFilter);
-
-//     notify(`Order #${orderId} updated successfully.`);
-//   } catch (error) {
-//     console.error("Admin status update failed:", error);
-
-//     notify(
-//       getErrorMessage(
-//         error,
-//         "Unable to update order status."
-//       )
-//     );
-//   } finally {
-//     setUpdatingAdminOrderId(null);
-//   }
-// }
-
-  // Open an order and fetch its latest details.
+  // OPEN ORDER DETAILS
   async function handleTrackOrder(orderId) {
     try {
       setOrderDetailsLoading(true);
@@ -706,16 +791,23 @@ const handleProfileUpdate = async (e) => {
       console.error("Order tracking failed:", error);
 
       notify(
-        getErrorMessage(error, "Unable to load order details.")
+        getErrorMessage(
+          error,
+          "Unable to load order details."
+        )
       );
     } finally {
       setOrderDetailsLoading(false);
     }
   }
 
-  // Cancel an eligible customer order.
+  // CANCEL CUSTOMER ORDER
   async function handleCancelOrder(orderId) {
-    if (!window.confirm("Are you sure you want to cancel this order?")) {
+    if (
+      !window.confirm(
+        "Are you sure you want to cancel this order?"
+      )
+    ) {
       return;
     }
 
@@ -736,7 +828,10 @@ const handleProfileUpdate = async (e) => {
       console.error("Order cancellation failed:", error);
 
       notify(
-        getErrorMessage(error, "Unable to cancel this order.")
+        getErrorMessage(
+          error,
+          "Unable to cancel this order."
+        )
       );
     } finally {
       setCancellingOrderId(null);
@@ -755,6 +850,7 @@ const handleProfileUpdate = async (e) => {
 
       try {
         const user = await getCurrentUser();
+
         setCurrentUser(user);
 
         await Promise.all([
@@ -779,13 +875,57 @@ const handleProfileUpdate = async (e) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // SEPERATE ADMIN DASHBOARD
+  if (isAdminRoute){
+    if(authLoading){
+      return <div className="dashboard-loading">Loading...</div>;
+
+    }
+
+    // Require login first.
+    if(!current){
+      return(
+        <AuthPage onClose={() => {
+          window.history.replaceState({}, "", "/");
+          setIsAdminRoute(false);
+        }}
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+        }}
+        />
+      );
+    }
+
+    // only admins can accss this page.
+    if(String(currentUser.role || "").toLowerCase() != "admin"){
+      return(
+        <div className="admin-access-denied">
+          <h1>Access Denied</h1>
+          <p>You do not have permission to access the Admin Dashboard.</p>
+        <button
+          onClick={() => {
+            window.history.replaceState({}, "", "/");
+            setIsAdminRoute(false);
+            setPage("shop");
+          }}
+        >
+          Back to Shop
+        </button>
+      </div>
+    );
+  }
+
+  return <AdminDashboard />;
+  }
+
   // SEARCH AND CATEGORY FILTERING
   const filteredProducts = useMemo(() => {
     const searchTerm = search.toLowerCase().trim();
 
     return products.filter((product) => {
       const matchesCategory =
-        category === "All" || product.category === category;
+        category === "All" ||
+        product.category === category;
 
       const matchesSearch =
         product.name.toLowerCase().includes(searchTerm) ||
@@ -804,44 +944,60 @@ const handleProfileUpdate = async (e) => {
   );
 
   const cartTotal = cart.reduce(
-    (total, item) => total + item.price * item.quantity,
+    (total, item) =>
+      total + item.price * item.quantity,
     0
   );
 
   const hasOutOfStockItems = cart.some(
-    (item) => item.stock <= 0 || item.quantity > item.stock
+    (item) =>
+      item.stock <= 0 ||
+      item.quantity > item.stock
   );
 
   // ADD TO CART
   async function addToCart(product) {
     if (!currentUser) {
-      notify("Please login before adding products to your cart.");
+      notify(
+        "Please login before adding products to your cart."
+      );
+
       setSelectedProduct(null);
       setActivePanel("profile");
       return;
     }
 
     if (!product.id) {
-      notify("This product does not have a valid database ID.");
+      notify(
+        "This product does not have a valid database ID."
+      );
       return;
     }
 
     if (product.stock <= 0) {
-      notify("Sorry! This product is currently out of stock.");
+      notify(
+        "Sorry! This product is currently out of stock."
+      );
       return;
     }
 
     try {
       await addToCartAPI(product.id, 1);
+
       await loadBackendCart();
 
       notify("Product added to your bag successfully!");
+
       setSelectedProduct(null);
       setActivePanel("cart");
     } catch (error) {
       console.error("Add to cart error:", error);
+
       notify(
-        getErrorMessage(error, "Could not add product to cart.")
+        getErrorMessage(
+          error,
+          "Could not add product to cart."
+        )
       );
     }
   }
@@ -849,7 +1005,8 @@ const handleProfileUpdate = async (e) => {
   // CHANGE CART QUANTITY
   async function changeQuantity(cartItemId, amount) {
     const item = cart.find(
-      (product) => product.cartItemId === cartItemId
+      (product) =>
+        product.cartItemId === cartItemId
     );
 
     if (!item) return;
@@ -865,14 +1022,21 @@ const handleProfileUpdate = async (e) => {
           return;
         }
 
-        await updateCartItem(cartItemId, newQuantity);
+        await updateCartItem(
+          cartItemId,
+          newQuantity
+        );
       }
 
       await loadBackendCart();
     } catch (error) {
       console.error("Cart update error:", error);
+
       notify(
-        getErrorMessage(error, "Could not update your cart.")
+        getErrorMessage(
+          error,
+          "Could not update your cart."
+        )
       );
     }
   }
@@ -881,12 +1045,18 @@ const handleProfileUpdate = async (e) => {
   async function handleRemoveCartItem(cartItemId) {
     try {
       await removeCartItem(cartItemId);
+
       await loadBackendCart();
+
       notify("Product removed from cart.");
     } catch (error) {
       console.error("Remove cart item error:", error);
+
       notify(
-        getErrorMessage(error, "Could not remove this product.")
+        getErrorMessage(
+          error,
+          "Could not remove this product."
+        )
       );
     }
   }
@@ -920,7 +1090,9 @@ const handleProfileUpdate = async (e) => {
         await addToWishlist(id);
 
         setWishlist((current) =>
-          current.includes(id) ? current : [...current, id]
+          current.includes(id)
+            ? current
+            : [...current, id]
         );
 
         notify("Added to wishlist.");
@@ -929,7 +1101,10 @@ const handleProfileUpdate = async (e) => {
       console.error("Wishlist update failed:", error);
 
       notify(
-        getErrorMessage(error, "Unable to update your wishlist.")
+        getErrorMessage(
+          error,
+          "Unable to update your wishlist."
+        )
       );
 
       await loadBackendWishlist();
@@ -954,12 +1129,15 @@ const handleProfileUpdate = async (e) => {
     }
 
     const total = productReviews.reduce(
-      (sum, review) => sum + Number(review.rating),
+      (sum, review) =>
+        sum + Number(review.rating),
       0
     );
 
     return {
-      rating: Number((total / productReviews.length).toFixed(1)),
+      rating: Number(
+        (total / productReviews.length).toFixed(1)
+      ),
       count: productReviews.length,
     };
   }
@@ -969,6 +1147,7 @@ const handleProfileUpdate = async (e) => {
 
     if (!currentUser) {
       notify("Please login to write a review.");
+
       setSelectedProduct(null);
       setActivePanel("profile");
       return;
@@ -991,11 +1170,15 @@ const handleProfileUpdate = async (e) => {
 
     setReviews((previous) => ({
       ...previous,
-      [key]: [newReview, ...(previous[key] || [])],
+      [key]: [
+        newReview,
+        ...(previous[key] || []),
+      ],
     }));
 
     setReviewText("");
     setReviewRating(5);
+
     notify("Thank you! Your review has been added.");
   }
 
@@ -1017,7 +1200,6 @@ const handleProfileUpdate = async (e) => {
     if (!currentUser) {
       notify("Please login before checkout.");
       setActivePanel("profile");
-
       return;
     }
 
@@ -1027,10 +1209,11 @@ const handleProfileUpdate = async (e) => {
     }
 
     if (hasOutOfStockItems) {
-      notify("Some items are out of stock. Please adjust your cart.");
+      notify(
+        "Some items are out of stock. Please adjust your cart."
+      );
       return;
     }
-
 
     setActivePanel("");
     setPaymentMethod("cod");
@@ -1054,7 +1237,10 @@ const handleProfileUpdate = async (e) => {
       }
 
       const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+
+      script.src =
+        "https://checkout.razorpay.com/v1/checkout.js";
+
       script.onload = () => resolve(true);
       script.onerror = () => resolve(false);
 
@@ -1080,13 +1266,19 @@ const handleProfileUpdate = async (e) => {
 
     for (const field of requiredFields) {
       if (!String(shipping[field] || "").trim()) {
-        notify(`Please enter ${field.replace("_", " ")}.`);
+        notify(
+          `Please enter ${field.replace("_", " ")}.`
+        );
         return;
       }
     }
 
-    if (!/^[6-9]\d{9}$/.test(shipping.phone.trim())) {
-      notify("Please enter a valid 10-digit Indian mobile number.");
+    if (
+      !/^[6-9]\d{9}$/.test(shipping.phone.trim())
+    ) {
+      notify(
+        "Please enter a valid 10-digit Indian mobile number."
+      );
       return;
     }
 
@@ -1124,9 +1316,11 @@ const handleProfileUpdate = async (e) => {
         const order = await checkoutOrder(address);
 
         setPlacedOrder(order);
+
         await loadBackendCart();
 
         setPage("confirmation");
+
         window.scrollTo({ top: 0 });
 
         return;
@@ -1136,11 +1330,14 @@ const handleProfileUpdate = async (e) => {
       const scriptLoaded = await loadRazorpayScript();
 
       if (!scriptLoaded) {
-        throw new Error("Unable to load Razorpay Checkout.");
+        throw new Error(
+          "Unable to load Razorpay Checkout."
+        );
       }
 
       const apiBaseUrl =
-        import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+        import.meta.env.VITE_API_URL ||
+        "https://shopsphere-ecommerce-website-1-ssiw.onrender.com";
 
       // CREATE PAYMENT ORDER
       const createResponse = await fetch(
@@ -1149,7 +1346,9 @@ const handleProfileUpdate = async (e) => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("access_token")}`,
+            Authorization: `Bearer ${localStorage.getItem(
+              "access_token"
+            )}`,
           },
           body: JSON.stringify({
             shipping,
@@ -1161,7 +1360,8 @@ const handleProfileUpdate = async (e) => {
 
       if (!createResponse.ok) {
         throw new Error(
-          razorpayOrder.detail || "Could not create payment order."
+          razorpayOrder.detail ||
+            "Could not create payment order."
         );
       }
 
@@ -1170,10 +1370,11 @@ const handleProfileUpdate = async (e) => {
         !razorpayOrder.order_id ||
         !razorpayOrder.amount
       ) {
-        throw new Error("Invalid Razorpay order response from backend.");
+        throw new Error(
+          "Invalid Razorpay order response from backend."
+        );
       }
 
-      // RAZORPAY CHECKOUT OPTIONS
       const options = {
         key: razorpayOrder.key_id,
         amount: razorpayOrder.amount,
@@ -1194,31 +1395,36 @@ const handleProfileUpdate = async (e) => {
 
         handler: async function (paymentResponse) {
           try {
-            // VERIFY PAYMENT ON BACKEND
             const verifyResponse = await fetch(
               `${apiBaseUrl}/payments/verify`,
               {
                 method: "POST",
                 headers: {
                   "Content-Type": "application/json",
-                  Authorization: `Bearer ${localStorage.getItem("access_token")}`,
+                  Authorization: `Bearer ${localStorage.getItem(
+                    "access_token"
+                  )}`,
                 },
                 body: JSON.stringify({
                   razorpay_order_id:
                     paymentResponse.razorpay_order_id,
+
                   razorpay_payment_id:
                     paymentResponse.razorpay_payment_id,
+
                   razorpay_signature:
                     paymentResponse.razorpay_signature,
                 }),
               }
             );
 
-            const verification = await verifyResponse.json();
+            const verification =
+              await verifyResponse.json();
 
             if (!verifyResponse.ok) {
               throw new Error(
-                verification.detail || "Payment verification failed."
+                verification.detail ||
+                  "Payment verification failed."
               );
             }
 
@@ -1233,10 +1439,18 @@ const handleProfileUpdate = async (e) => {
             await loadBackendCart();
 
             setPage("confirmation");
+
             window.scrollTo({ top: 0 });
           } catch (error) {
-            console.error("Payment verification error:", error);
-            notify(error.message || "Payment verification failed.");
+            console.error(
+              "Payment verification error:",
+              error
+            );
+
+            notify(
+              error.message ||
+                "Payment verification failed."
+            );
           } finally {
             setShippingLoading(false);
           }
@@ -1268,7 +1482,8 @@ const handleProfileUpdate = async (e) => {
       notify(
         getErrorMessage(
           error,
-          error.message || "Unable to process your order."
+          error.message ||
+            "Unable to process your order."
         )
       );
 
@@ -1285,7 +1500,7 @@ const handleProfileUpdate = async (e) => {
     setMobileMenu(false);
   }
 
-  // PRODUCT DETAILS MODAL
+  // PRODUCT DETAILS
   function openProductDetails(product) {
     setSelectedProduct(product);
     setReviewRating(5);
@@ -1294,6 +1509,25 @@ const handleProfileUpdate = async (e) => {
 
   function closeProductDetails() {
     setSelectedProduct(null);
+  }
+
+  // OPEN PRODUCT FROM CART
+  function openCartProduct(productId) {
+    const product = products.find(
+      (item) =>
+        Number(item.id) === Number(productId)
+    );
+
+    if (!product) {
+      notify(
+        "Product details are currently unavailable."
+      );
+      return;
+    }
+
+    setActivePanel("");
+    setPage("shop");
+    openProductDetails(product);
   }
 
   // SHIPPING PAGE
@@ -1324,16 +1558,25 @@ const handleProfileUpdate = async (e) => {
           </button>
 
           <a href="#" className="brand">
-           <h2>Shop<span>Sphere...</span></h2>
-        </a>
+            <h2>
+              Shop<span>Sphere...</span>
+            </h2>
+          </a>
+
           <span>Secure Checkout</span>
         </header>
 
         <div className="shipping-container">
           <div className="shipping-form-section">
-            <span className="eyebrow">DELIVERY INFORMATION</span>
+            <span className="eyebrow">
+              DELIVERY INFORMATION
+            </span>
+
             <h1>Shipping Details</h1>
-            <p>Where should we deliver your order?</p>
+
+            <p>
+              Where should we deliver your order?
+            </p>
 
             <form onSubmit={handlePlaceOrder}>
               <div className="shipping-grid">
@@ -1447,11 +1690,14 @@ const handleProfileUpdate = async (e) => {
 
               <div className="payment-section">
                 <span className="eyebrow">PAYMENT</span>
+
                 <h2>Choose your payment method</h2>
 
                 <label
                   className={`payment-option ${
-                    paymentMethod === "online" ? "selected" : ""
+                    paymentMethod === "online"
+                      ? "selected"
+                      : ""
                   }`}
                 >
                   <input
@@ -1459,23 +1705,33 @@ const handleProfileUpdate = async (e) => {
                     name="payment"
                     value="online"
                     checked={paymentMethod === "online"}
-                    onChange={() => setPaymentMethod("online")}
+                    onChange={() =>
+                      setPaymentMethod("online")
+                    }
                   />
 
                   <span className="payment-option-content">
                     <strong>Pay Online</strong>
-                    <small>Secure payment through Razorpay.</small>
+
+                    <small>
+                      Secure payment through Razorpay.
+                    </small>
+
                     <small>
                       UPI · Credit Card · Debit Card · Net Banking
                     </small>
                   </span>
 
-                  <strong className="razorpay-brand">Razorpay</strong>
+                  <strong className="razorpay-brand">
+                    Razorpay
+                  </strong>
                 </label>
 
                 <label
                   className={`payment-option ${
-                    paymentMethod === "cod" ? "selected" : ""
+                    paymentMethod === "cod"
+                      ? "selected"
+                      : ""
                   }`}
                 >
                   <input
@@ -1483,12 +1739,16 @@ const handleProfileUpdate = async (e) => {
                     name="payment"
                     value="cod"
                     checked={paymentMethod === "cod"}
-                    onChange={() => setPaymentMethod("cod")}
+                    onChange={() =>
+                      setPaymentMethod("cod")
+                    }
                   />
 
                   <span className="payment-option-content">
                     <strong>Cash on Delivery</strong>
-                    <small>Pay when your order arrives.</small>
+                    <small>
+                      Pay when your order arrives.
+                    </small>
                   </span>
                 </label>
               </div>
@@ -1518,7 +1778,9 @@ const handleProfileUpdate = async (e) => {
                 </span>
 
                 <strong>
-                  {formatPrice(item.price * item.quantity)}
+                  {formatPrice(
+                    item.price * item.quantity
+                  )}
                 </strong>
               </div>
             ))}
@@ -1533,13 +1795,13 @@ const handleProfileUpdate = async (e) => {
         </div>
 
         {notification && (
-          <div className="app-notification">{notification}</div>
+          <div className="app-notification">
+            {notification}
+          </div>
         )}
       </div>
     );
   }
-
-
 
   // CUSTOMER DASHBOARD
   if (page === "customer-dashboard" && currentUser) {
@@ -1555,52 +1817,66 @@ const handleProfileUpdate = async (e) => {
     ];
 
     const deliveredOrders = myOrders.filter(
-      order => String(order.status).toLowerCase() === "delivered"
+      (order) =>
+        String(order.status).toLowerCase() === "delivered"
     ).length;
 
     const pendingOrders = myOrders.filter(
-      order => ["pending", "processing", "shipped"].includes(
-        String(order.status).toLowerCase()
-      )
+      (order) =>
+        ["pending", "processing", "shipped"].includes(
+          String(order.status).toLowerCase()
+        )
     ).length;
 
     const customerReviews = Object.entries(reviews).flatMap(
       ([productId, items]) =>
         items
-          .filter(review => review.user === currentUser.full_name)
-          .map(review => ({
+          .filter(
+            (review) =>
+              review.user === currentUser.full_name
+          )
+          .map((review) => ({
             ...review,
-            productName: products.find(
-              p => String(p.id) === productId
-            )?.name || "Product"
+            productName:
+              products.find(
+                (product) =>
+                  String(product.id) === productId
+              )?.name || "Product",
           }))
     );
 
     const selectSection = (section) => {
       setDashboardSection(section);
 
-      if (section === "orders" || section === "tracking") {
+      if (
+        section === "orders" ||
+        section === "tracking"
+      ) {
         loadMyOrders();
         setSelectedOrder(null);
       }
 
-      if (section === "cart") loadBackendCart();
-      if (section === "wishlist") loadBackendWishlist();
+      if (section === "cart") {
+        loadBackendCart();
+      }
+
+      if (section === "wishlist") {
+        loadBackendWishlist();
+      }
     };
 
     return (
       <div className="customer-dashboard">
-
-        {/* SIDEBAR */}
         <aside className="customer-sidebar">
-
           <a href="#home" className="dashboard-brand">
             Shop<span>Sphere...</span>
           </a>
 
           <div className="sidebar-user">
             <div className="dashboard-avatar">
-              {currentUser.full_name?.charAt(0).toUpperCase()}
+              {currentUser.full_name
+                ?.charAt(0)
+                .toUpperCase()}
             </div>
 
             <div>
@@ -1612,7 +1888,7 @@ const handleProfileUpdate = async (e) => {
           <p className="sidebar-label">ACCOUNT MENU</p>
 
           <nav className="dashboard-navigation">
-            {menuItems.map(item => (
+            {menuItems.map((item) => (
               <button
                 key={item.id}
                 className={
@@ -1620,13 +1896,19 @@ const handleProfileUpdate = async (e) => {
                     ? "dashboard-nav-link active"
                     : "dashboard-nav-link"
                 }
-                onClick={() => selectSection(item.id)}
+                onClick={() =>
+                  selectSection(item.id)
+                }
               >
                 <span className="dashboard-nav-icon">
                   {item.icon}
                 </span>
+
                 {item.label}
-                <span className="dashboard-nav-arrow">›</span>
+
+                <span className="dashboard-nav-arrow">
+                  ›
+                </span>
               </button>
             ))}
           </nav>
@@ -1646,6 +1928,7 @@ const handleProfileUpdate = async (e) => {
               setCart([]);
               setWishlist([]);
               setMyOrders([]);
+              setSelectedOrder(null);
               setPage("shop");
               setActivePanel("");
               notify("Logged out successfully.");
@@ -1655,16 +1938,18 @@ const handleProfileUpdate = async (e) => {
           </button>
         </aside>
 
-        {/* DASHBOARD MAIN CONTENT */}
         <main className="customer-dashboard-main">
-
           <header className="dashboard-topbar">
             <div>
               <span className="eyebrow">MY ACCOUNT</span>
+
               <h1>
-                {menuItems.find(
-                  item => item.id === dashboardSection
-                )?.label}
+                {
+                  menuItems.find(
+                    (item) =>
+                      item.id === dashboardSection
+                  )?.label
+                }
               </h1>
             </div>
 
@@ -1680,20 +1965,26 @@ const handleProfileUpdate = async (e) => {
           {/* DASHBOARD OVERVIEW */}
           {dashboardSection === "dashboard" && (
             <section className="dashboard-section">
-
               <div className="dashboard-welcome">
                 <div>
                   <span>WELCOME BACK!</span>
-                  <h2>Hello, {currentUser.full_name} 👋</h2>
+
+                  <h2>
+                    Hello, {currentUser.full_name} 👋
+                  </h2>
+
                   <p>
-                    Manage your account and keep track of your shopping.
+                    Manage your account and keep track
+                    of your shopping.
                   </p>
                 </div>
-                <div className="welcome-decoration">🛍️</div>
+
+                <div className="welcome-decoration">
+                  🛍️
+                </div>
               </div>
 
               <div className="dashboard-stats">
-
                 <div className="dashboard-stat-card">
                   <span>Total Orders</span>
                   <strong>{myOrders.length}</strong>
@@ -1717,7 +2008,6 @@ const handleProfileUpdate = async (e) => {
                   <strong>{wishlist.length}</strong>
                   <Heart />
                 </div>
-
               </div>
 
               <div className="dashboard-content-card">
@@ -1729,7 +2019,9 @@ const handleProfileUpdate = async (e) => {
 
                   <button
                     className="text-button"
-                    onClick={() => selectSection("orders")}
+                    onClick={() =>
+                      selectSection("orders")
+                    }
                   >
                     View All →
                   </button>
@@ -1741,6 +2033,7 @@ const handleProfileUpdate = async (e) => {
                   <div className="dashboard-empty">
                     <ShoppingBag size={35} />
                     <h3>No orders yet</h3>
+
                     <button
                       className="primary-button"
                       onClick={() => setPage("shop")}
@@ -1749,13 +2042,16 @@ const handleProfileUpdate = async (e) => {
                     </button>
                   </div>
                 ) : (
-                  myOrders.slice(0, 5).map(order => (
+                  myOrders.slice(0, 5).map((order) => (
                     <div
                       className="dashboard-order-row"
                       key={order.id}
                     >
                       <div>
-                        <strong>Order #{order.id}</strong>
+                        <strong>
+                          Order #{order.id}
+                        </strong>
+
                         <span>
                           {order.created_at
                             ? new Date(
@@ -1786,7 +2082,6 @@ const handleProfileUpdate = async (e) => {
                   ))
                 )}
               </div>
-
             </section>
           )}
 
@@ -1795,29 +2090,39 @@ const handleProfileUpdate = async (e) => {
             <section className="dashboard-section">
               <div className="dashboard-content-card">
                 <h2>Personal Information</h2>
-                <p>Manage your personal account details.</p>
+                <p>
+                  Manage your personal account details.
+                </p>
 
                 {!isEditingProfile ? (
                   <>
                     <div className="dashboard-profile-details">
                       <div>
                         <label>Full Name</label>
-                        <strong>{currentUser.full_name}</strong>
+                        <strong>
+                          {currentUser.full_name}
+                        </strong>
                       </div>
 
                       <div>
                         <label>Email</label>
-                        <strong>{currentUser.email}</strong>
+                        <strong>
+                          {currentUser.email}
+                        </strong>
                       </div>
 
                       <div>
                         <label>Phone</label>
-                        <strong>{currentUser.phone || "Not added"}</strong>
+                        <strong>
+                          {currentUser.phone || "Not added"}
+                        </strong>
                       </div>
 
                       <div>
                         <label>Address</label>
-                        <strong>{currentUser.address || "Not added"}</strong>
+                        <strong>
+                          {currentUser.address || "Not added"}
+                        </strong>
                       </div>
                     </div>
 
@@ -1834,6 +2139,7 @@ const handleProfileUpdate = async (e) => {
                     onSubmit={handleProfileUpdate}
                   >
                     <label>Full Name</label>
+
                     <input
                       name="full_name"
                       value={profileForm.full_name}
@@ -1842,6 +2148,7 @@ const handleProfileUpdate = async (e) => {
                     />
 
                     <label>Email</label>
+
                     <input
                       type="email"
                       name="email"
@@ -1851,6 +2158,7 @@ const handleProfileUpdate = async (e) => {
                     />
 
                     <label>Phone</label>
+
                     <input
                       name="phone"
                       value={profileForm.phone}
@@ -1858,6 +2166,7 @@ const handleProfileUpdate = async (e) => {
                     />
 
                     <label>Address</label>
+
                     <textarea
                       name="address"
                       value={profileForm.address}
@@ -1868,13 +2177,17 @@ const handleProfileUpdate = async (e) => {
                       className="primary-button"
                       disabled={profileLoading}
                     >
-                      {profileLoading ? "Saving..." : "Save Changes"}
+                      {profileLoading
+                        ? "Saving..."
+                        : "Save Changes"}
                     </button>
 
                     <button
                       type="button"
                       className="text-button"
-                      onClick={() => setIsEditingProfile(false)}
+                      onClick={() =>
+                        setIsEditingProfile(false)
+                      }
                     >
                       Cancel
                     </button>
@@ -1889,7 +2202,10 @@ const handleProfileUpdate = async (e) => {
             <section className="dashboard-section">
               <div className="dashboard-content-card">
                 <h2>My Orders</h2>
-                <p>All your previous and current orders.</p>
+
+                <p>
+                  All your previous and current orders.
+                </p>
 
                 {ordersLoading ? (
                   <p>Loading orders...</p>
@@ -1899,20 +2215,32 @@ const handleProfileUpdate = async (e) => {
                     <h3>No orders found</h3>
                   </div>
                 ) : (
-                  myOrders.map(order => (
-                    <div className="dashboard-order-row" key={order.id}>
+                  myOrders.map((order) => (
+                    <div
+                      className="dashboard-order-row"
+                      key={order.id}
+                    >
                       <div>
-                        <strong>Order #{order.id}</strong>
+                        <strong>
+                          Order #{order.id}
+                        </strong>
+
                         <span>
                           {order.created_at
-                            ? new Date(order.created_at).toLocaleDateString("en-IN")
+                            ? new Date(
+                                order.created_at
+                              ).toLocaleDateString("en-IN")
                             : "Date unavailable"}
                         </span>
                       </div>
 
-                      <strong>{formatPrice(order.total_amount)}</strong>
+                      <strong>
+                        {formatPrice(order.total_amount)}
+                      </strong>
 
-                      <span className="order-status">{order.status}</span>
+                      <span className="order-status">
+                        {order.status}
+                      </span>
 
                       <button
                         className="text-button"
@@ -1940,15 +2268,26 @@ const handleProfileUpdate = async (e) => {
                   ordersLoading ? (
                     <p>Loading orders...</p>
                   ) : myOrders.length === 0 ? (
-                    <p>No orders available for tracking.</p>
+                    <p>
+                      No orders available for tracking.
+                    </p>
                   ) : (
-                    myOrders.map(order => (
-                      <div className="dashboard-order-row" key={order.id}>
-                        <strong>Order #{order.id}</strong>
+                    myOrders.map((order) => (
+                      <div
+                        className="dashboard-order-row"
+                        key={order.id}
+                      >
+                        <strong>
+                          Order #{order.id}
+                        </strong>
+
                         <span>{order.status}</span>
+
                         <button
                           className="text-button"
-                          onClick={() => handleTrackOrder(order.id)}
+                          onClick={() =>
+                            handleTrackOrder(order.id)
+                          }
                         >
                           Track Order →
                         </button>
@@ -1959,52 +2298,87 @@ const handleProfileUpdate = async (e) => {
                   <div className="dashboard-order-detail">
                     <button
                       className="text-button"
-                      onClick={() => setSelectedOrder(null)}
+                      onClick={() =>
+                        setSelectedOrder(null)
+                      }
                     >
                       ← All Orders
                     </button>
 
-                    <h3>Order #{selectedOrder.id}</h3>
-                    <OrderTimeline status={selectedOrder.status} />
+                    <h3>
+                      Order #{selectedOrder.id}
+                    </h3>
+
+                    <OrderTimeline
+                      status={selectedOrder.status}
+                    />
 
                     <p>
-                      <strong>Status:</strong> {selectedOrder.status}
+                      <strong>Status:</strong>{" "}
+                      {selectedOrder.status}
                     </p>
 
                     <p>
                       <strong>Payment:</strong>{" "}
-                      {selectedOrder.payment_status || "Not available"}
+                      {selectedOrder.payment_status ||
+                        "Not available"}
                     </p>
 
                     <p>
-                      <strong>Address:</strong> {selectedOrder.shipping_address}
+                      <strong>Address:</strong>{" "}
+                      {selectedOrder.shipping_address}
                     </p>
 
-                    {(selectedOrder.items || []).map(item => (
-                      <div className="dashboard-order-row" key={item.id}>
-                        <strong>{item.product_name || "Product"}</strong>
-                        <span>Qty: {item.quantity}</span>
-                        <strong>
-                          {formatPrice(
-                            item.subtotal ?? item.price * item.quantity
-                          )}
-                        </strong>
-                      </div>
-                    ))}
+                    {(selectedOrder.items || []).map(
+                      (item) => (
+                        <div
+                          className="dashboard-order-row"
+                          key={item.id}
+                        >
+                          <strong>
+                            {item.product_name || "Product"}
+                          </strong>
+
+                          <span>
+                            Qty: {item.quantity}
+                          </span>
+
+                          <strong>
+                            {formatPrice(
+                              item.subtotal ??
+                                item.price * item.quantity
+                            )}
+                          </strong>
+                        </div>
+                      )
+                    )}
 
                     <h3>
-                      Total: {formatPrice(selectedOrder.total_amount)}
+                      Total:{" "}
+                      {formatPrice(
+                        selectedOrder.total_amount
+                      )}
                     </h3>
 
                     {["pending", "processing"].includes(
-                      String(selectedOrder.status).toLowerCase()
+                      String(
+                        selectedOrder.status
+                      ).toLowerCase()
                     ) && (
                       <button
                         className="cancel-order-button"
-                        disabled={cancellingOrderId === selectedOrder.id}
-                        onClick={() => handleCancelOrder(selectedOrder.id)}
+                        disabled={
+                          cancellingOrderId ===
+                          selectedOrder.id
+                        }
+                        onClick={() =>
+                          handleCancelOrder(
+                            selectedOrder.id
+                          )
+                        }
                       >
-                        {cancellingOrderId === selectedOrder.id
+                        {cancellingOrderId ===
+                        selectedOrder.id
                           ? "Cancelling..."
                           : "Cancel Order"}
                       </button>
@@ -2019,35 +2393,51 @@ const handleProfileUpdate = async (e) => {
           {dashboardSection === "wishlist" && (
             <section className="dashboard-section">
               <div className="dashboard-content-card">
-                <h2>My Wishlist ({wishlist.length})</h2>
+                <h2>
+                  My Wishlist ({wishlist.length})
+                </h2>
 
                 <div className="dashboard-product-grid">
                   {products
-                    .filter(product =>
-                      wishlist.includes(Number(product.id))
+                    .filter((product) =>
+                      wishlist.includes(
+                        Number(product.id)
+                      )
                     )
-                    .map(product => (
-                      <div className="dashboard-wishlist-item" key={product.id}>
+                    .map((product) => (
+                      <div
+                        className="dashboard-wishlist-item"
+                        key={product.id}
+                      >
                         <div
                           className="dashboard-wishlist-image"
-                          style={{ background: product.color }}
+                          style={{
+                            background: product.color,
+                          }}
                         >
                           {product.emoji}
                         </div>
 
                         <strong>{product.name}</strong>
-                        <span>{formatPrice(product.price)}</span>
+
+                        <span>
+                          {formatPrice(product.price)}
+                        </span>
 
                         <button
                           className="primary-button"
-                          onClick={() => addToCart(product)}
+                          onClick={() =>
+                            addToCart(product)
+                          }
                         >
                           Add to Cart
                         </button>
 
                         <button
                           className="text-button"
-                          onClick={() => toggleWishlist(product.id)}
+                          onClick={() =>
+                            toggleWishlist(product.id)
+                          }
                         >
                           Remove
                         </button>
@@ -2075,6 +2465,7 @@ const handleProfileUpdate = async (e) => {
                   <div className="dashboard-empty">
                     <ShoppingBag size={35} />
                     <h3>Your cart is empty</h3>
+
                     <button
                       className="primary-button"
                       onClick={() => setPage("shop")}
@@ -2084,29 +2475,58 @@ const handleProfileUpdate = async (e) => {
                   </div>
                 ) : (
                   <>
-                    {cart.map(item => (
-                      <div className="dashboard-order-row" key={item.cartItemId}>
-                        <strong>{item.emoji} {item.name}</strong>
-                        <span>{formatPrice(item.price)}</span>
-                        <span>Quantity: {item.quantity}</span>
+                    {cart.map((item) => (
+                      <div
+                        className="dashboard-order-row"
+                        key={item.cartItemId}
+                      >
+                        <button
+                          type="button"
+                          className="text-button cart-product-link"
+                          onClick={() =>
+                            openCartProduct(item.id)
+                          }
+                        >
+                          {item.emoji} {item.name}
+                          <ArrowRight size={15} />
+                        </button>
+
+                        <span>
+                          {formatPrice(item.price)}
+                        </span>
+
+                        <span>
+                          Quantity: {item.quantity}
+                        </span>
 
                         <button
                           className="text-button"
-                          onClick={() => changeQuantity(item.cartItemId, -1)}
+                          onClick={() =>
+                            changeQuantity(
+                              item.cartItemId,
+                              -1
+                            )
+                          }
                         >
                           −
                         </button>
 
                         <button
                           className="text-button"
-                          onClick={() => handleRemoveCartItem(item.cartItemId)}
+                          onClick={() =>
+                            handleRemoveCartItem(
+                              item.cartItemId
+                            )
+                          }
                         >
                           Remove
                         </button>
                       </div>
                     ))}
 
-                    <h3>Subtotal: {formatPrice(cartTotal)}</h3>
+                    <h3>
+                      Subtotal: {formatPrice(cartTotal)}
+                    </h3>
 
                     <button
                       className="primary-button"
@@ -2125,26 +2545,44 @@ const handleProfileUpdate = async (e) => {
             <section className="dashboard-section">
               <div className="dashboard-content-card">
                 <h2>My Reviews</h2>
-                <p>Reviews you've written for ShopSphere products.</p>
+
+                <p>
+                  Reviews you've written for ShopSphere products.
+                </p>
 
                 {customerReviews.length === 0 ? (
                   <div className="dashboard-empty">
                     <Star size={35} />
                     <h3>No reviews yet</h3>
-                    <p>Your submitted reviews will appear here.</p>
+                    <p>
+                      Your submitted reviews will appear here.
+                    </p>
                   </div>
                 ) : (
-                  customerReviews.map(review => (
-                    <div className="dashboard-review-row" key={review.id}>
-                      <strong>{review.productName}</strong>
-                      <span>⭐ {review.rating}/5</span>
+                  customerReviews.map((review) => (
+                    <div
+                      className="dashboard-review-row"
+                      key={review.id}
+                    >
+                      <strong>
+                        {review.productName}
+                      </strong>
+
+                      <span>
+                        ⭐ {review.rating}/5
+                      </span>
+
                       <p>{review.comment}</p>
+
                       <button
                         className="text-button"
                         onClick={() => {
                           const product = products.find(
-                            p => p.name === review.productName
+                            (item) =>
+                              item.name ===
+                              review.productName
                           );
+
                           if (product) {
                             openProductDetails(product);
                             setPage("shop");
@@ -2165,16 +2603,27 @@ const handleProfileUpdate = async (e) => {
             <section className="dashboard-section">
               <div className="dashboard-content-card">
                 <h2>Account Settings</h2>
-                <p>Manage your ShopSphere account.</p>
+
+                <p>
+                  Manage your ShopSphere account.
+                </p>
 
                 <div className="dashboard-settings-row">
                   <div>
-                    <strong>Personal Information</strong>
-                    <p>Update your name, email, phone and address.</p>
+                    <strong>
+                      Personal Information
+                    </strong>
+
+                    <p>
+                      Update your name, email, phone and address.
+                    </p>
                   </div>
+
                   <button
                     className="text-button"
-                    onClick={() => selectSection("profile")}
+                    onClick={() =>
+                      selectSection("profile")
+                    }
                   >
                     Manage →
                   </button>
@@ -2183,11 +2632,17 @@ const handleProfileUpdate = async (e) => {
                 <div className="dashboard-settings-row">
                   <div>
                     <strong>My Orders</strong>
-                    <p>Review your order history.</p>
+
+                    <p>
+                      Review your order history.
+                    </p>
                   </div>
+
                   <button
                     className="text-button"
-                    onClick={() => selectSection("orders")}
+                    onClick={() =>
+                      selectSection("orders")
+                    }
                   >
                     View →
                   </button>
@@ -2196,8 +2651,12 @@ const handleProfileUpdate = async (e) => {
                 <div className="dashboard-settings-row">
                   <div>
                     <strong>Logout</strong>
-                    <p>Sign out of your ShopSphere account.</p>
+
+                    <p>
+                      Sign out of your ShopSphere account.
+                    </p>
                   </div>
+
                   <button
                     className="dashboard-logout"
                     onClick={() => {
@@ -2206,6 +2665,7 @@ const handleProfileUpdate = async (e) => {
                       setCart([]);
                       setWishlist([]);
                       setMyOrders([]);
+                      setSelectedOrder(null);
                       setPage("shop");
                       notify("Logged out successfully.");
                     }}
@@ -2216,12 +2676,10 @@ const handleProfileUpdate = async (e) => {
               </div>
             </section>
           )}
-
         </main>
       </div>
     );
   }
-
 
   // ORDER CONFIRMATION
   if (page === "confirmation" && placedOrder) {
@@ -2230,17 +2688,24 @@ const handleProfileUpdate = async (e) => {
         <div className="confirmation-card">
           <div className="confirmation-icon">✓</div>
 
-          <span className="eyebrow">ORDER PLACED</span>
+          <span className="eyebrow">
+            ORDER PLACED
+          </span>
+
           <h1>Thank you for shopping!</h1>
 
-          <p>Your order has been created successfully.</p>
+          <p>
+            Your order has been created successfully.
+          </p>
 
           <div className="confirmation-details">
             <span>Order ID</span>
             <strong>#{placedOrder.id}</strong>
 
             <span>Order Total</span>
-            <strong>{formatPrice(placedOrder.total_amount)}</strong>
+            <strong>
+              {formatPrice(placedOrder.total_amount)}
+            </strong>
 
             <span>Order Status</span>
             <strong>{placedOrder.status}</strong>
@@ -2248,7 +2713,9 @@ const handleProfileUpdate = async (e) => {
             {placedOrder.payment_status && (
               <>
                 <span>Payment Status</span>
-                <strong>{placedOrder.payment_status}</strong>
+                <strong>
+                  {placedOrder.payment_status}
+                </strong>
               </>
             )}
           </div>
@@ -2279,7 +2746,9 @@ const handleProfileUpdate = async (e) => {
 
           <button
             className="mobile-toggle"
-            onClick={() => setMobileMenu(!mobileMenu)}
+            onClick={() =>
+              setMobileMenu(!mobileMenu)
+            }
             aria-label="Toggle navigation"
           >
             {mobileMenu ? <X /> : <Menu />}
@@ -2300,22 +2769,22 @@ const handleProfileUpdate = async (e) => {
               "ACCESSORIES",
               "BEAUTY",
               "HOME & LIVING",
-              "STUDIO",
             ].map((item) => (
               <a
                 href="#shop"
                 key={item}
                 onClick={(event) => {
                   event.preventDefault();
-                  setCategory(categoryMap[item] || "All");
+
+                  setCategory(
+                    categoryMap[item] || "All"
+                  );
+
                   scrollToProducts();
                 }}
                 className="category-link"
               >
                 {item}
-                {item === "STUDIO" && (
-                  <span className="new-label">NEW</span>
-                )}
               </a>
             ))}
           </nav>
@@ -2341,7 +2810,9 @@ const handleProfileUpdate = async (e) => {
               <button
                 type="button"
                 className="search-toggle"
-                onClick={() => searchInputRef.current?.focus()}
+                onClick={() =>
+                  searchInputRef.current?.focus()
+                }
                 aria-label="Search"
               >
                 <Search size={22} />
@@ -2351,11 +2822,12 @@ const handleProfileUpdate = async (e) => {
             <button
               className="nav-action"
               aria-label="Profile"
-              onClick={() => { if (currentUser) {
-              openCustomerDashboard("dashboard");
-              } else {
-              setActivePanel("profile");
-              }
+              onClick={() => {
+                if (currentUser) {
+                  openCustomerDashboard("dashboard");
+                } else {
+                  setActivePanel("profile");
+                }
               }}
             >
               <UserRound size={22} />
@@ -2365,13 +2837,17 @@ const handleProfileUpdate = async (e) => {
             <button
               className="nav-action"
               aria-label="Wishlist"
-              onClick={() => setActivePanel("wishlist")}
+              onClick={() =>
+                setActivePanel("wishlist")
+              }
             >
               <span className="nav-icon-wrapper">
                 <Heart size={22} />
 
                 {wishlist.length > 0 && (
-                  <span className="count">{wishlist.length}</span>
+                  <span className="count">
+                    {wishlist.length}
+                  </span>
                 )}
               </span>
 
@@ -2381,13 +2857,17 @@ const handleProfileUpdate = async (e) => {
             <button
               className="nav-action"
               aria-label="Shopping Bag"
-              onClick={() => setActivePanel("cart")}
+              onClick={() => {
+              setActivePanel("cart");
+              }}
             >
               <span className="nav-icon-wrapper">
                 <ShoppingBag size={22} />
 
                 {cartCount > 0 && (
-                  <span className="count">{cartCount}</span>
+                  <span className="count">
+                    {cartCount}
+                  </span>
                 )}
               </span>
 
@@ -2401,26 +2881,32 @@ const handleProfileUpdate = async (e) => {
         {/* HERO */}
         <section className="hero" id="home">
           <div className="hero-content">
-            <span className="eyebrow">THE NEW COLLECTION 2027</span>
+            <span className="eyebrow">
+              THE NEW COLLECTION 2027
+            </span>
 
             <h1>
-              Find your style. <span>Love your life.</span>
+              Find your style.{" "}
+              <span>Love your life.</span>
             </h1>
 
             <p>
-              Discover thoughtfully selected products that bring style,
-              comfort and quality into your everyday life.
+              Discover thoughtfully selected products
+              that bring style, comfort and quality
+              into your everyday life.
             </p>
 
             <button
               className="primary-button"
               onClick={scrollToProducts}
             >
-              Explore collection <ArrowRight size={18} />
+              Explore collection{" "}
+              <ArrowRight size={18} />
             </button>
 
             <div className="hero-note">
-              <span>✦</span> Curated products. Better experiences.
+              <span>✦</span>{" "}
+              Curated products. Better experiences.
             </div>
           </div>
 
@@ -2443,6 +2929,7 @@ const handleProfileUpdate = async (e) => {
         <section className="benefits" id="benefits">
           <div className="benefit">
             <Truck />
+
             <div>
               <strong>Free Shipping</strong>
               <span>On orders above ₹999</span>
@@ -2451,6 +2938,7 @@ const handleProfileUpdate = async (e) => {
 
           <div className="benefit">
             <ShieldCheck />
+
             <div>
               <strong>Secure Shopping</strong>
               <span>Protected checkout</span>
@@ -2459,6 +2947,7 @@ const handleProfileUpdate = async (e) => {
 
           <div className="benefit">
             <Headphones />
+
             <div>
               <strong>Customer Support</strong>
               <span>Here to help you</span>
@@ -2470,8 +2959,12 @@ const handleProfileUpdate = async (e) => {
         <section className="shop-section" id="shop">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">OUR COLLECTION</span>
+              <span className="eyebrow">
+                OUR COLLECTION
+              </span>
+
               <h2>Explore our products</h2>
+
               <p>Find something you'll love.</p>
             </div>
 
@@ -2485,7 +2978,9 @@ const handleProfileUpdate = async (e) => {
               <button
                 key={item}
                 className={
-                  category === item ? "category active" : "category"
+                  category === item
+                    ? "category active"
+                    : "category"
                 }
                 onClick={() => setCategory(item)}
               >
@@ -2494,127 +2989,200 @@ const handleProfileUpdate = async (e) => {
             ))}
           </div>
 
-          {/* PRODUCT GRID */}
-          <div className="product-grid">
-            {filteredProducts.map((product) => {
-              const productRating = getProductRating(product);
-              const inWishlist = wishlist.includes(
-                Number(product.id)
-              );
+          
+{/* PRODUCT GRID */}
+<div className="product-grid">
+  {filteredProducts.map((product) => {
+    const productRating = getProductRating(product);
 
-              return (
-                <article className="product-card" key={product.id}>
-                  <div
-                    className="product-image"
-                    style={{ backgroundColor: product.color }}
-                  >
-                    <span className="product-emoji">
-                      {product.emoji}
-                    </span>
+    const inWishlist = wishlist.includes(
+      Number(product.id)
+    );
 
-                    {product.oldPrice > product.price && (
-                      <span className="sale">
-                        {Math.round(
-                          (1 - product.price / product.oldPrice) * 100
-                        )}
-                        % OFF
-                      </span>
-                    )}
+    return (
+      <article
+        className="product-card"
+        key={product.id}
+        onClick={() => openProductDetails(product)}
+        role="button"
+        tabIndex={0}
+        aria-label={`View ${product.name} product details`}
+        onKeyDown={(e) => {
+          if (
+            e.target === e.currentTarget &&
+            (e.key === "Enter" || e.key === " ")
+          ) {
+            e.preventDefault();
+            openProductDetails(product);
+          }
+        }}
+        style={{ cursor: "pointer" }}
+      >
+        <div
+          className="product-image"
+          style={{
+            backgroundColor: product.color,
+          }}
+        >
+          <span className="product-emoji">
+            {product.emoji}
+          </span>
 
-                    <button
-                      className={
-                        inWishlist
-                          ? "wishlist-button selected"
-                          : "wishlist-button"
-                      }
-                      aria-label="Toggle wishlist"
-                      onClick={() => toggleWishlist(product.id)}
-                      disabled={wishlistUpdating || authLoading}
-                    >
-                      <Heart
-                        size={20}
-                        fill={inWishlist ? "currentColor" : "none"}
-                      />
-                    </button>
-                  </div>
+          {product.oldPrice > product.price && (
+            <span className="sale">
+              {Math.round(
+                (1 - product.price / product.oldPrice) * 100
+              )}
+              % OFF
+            </span>
+          )}
 
-                  <div className="product-info">
-                    <div className="product-meta">
-                      <span className="product-category">
-                        {product.category}
-                      </span>
+          <button
+            type="button"
+            className={
+              inWishlist
+                ? "wishlist-button selected"
+                : "wishlist-button"
+            }
+            aria-label="Toggle wishlist"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleWishlist(product.id);
+            }}
+            disabled={wishlistUpdating || authLoading}
+          >
+            <Heart
+              size={20}
+              fill={
+                inWishlist ? "currentColor" : "none"
+              }
+            />
+          </button>
+        </div>
 
-                      <span className="rating">
-                        <Star size={16} fill="currentColor" />
-                        {productRating.rating.toFixed(1)}
-                      </span>
-                    </div>
+        <div className="product-info">
+          <div className="product-meta">
+            <span className="product-category">
+              {product.category}
+            </span>
 
-                    <h3>{product.name}</h3>
-
-                    <div className="price-row">
-                      <strong>{formatPrice(product.price)}</strong>
-
-                      {product.oldPrice > product.price && (
-                        <del>{formatPrice(product.oldPrice)}</del>
-                      )}
-                    </div>
-
-                    <button
-                      className="add-button"
-                      onClick={() => addToCart(product)}
-                      disabled={product.stock <= 0 || authLoading}
-                    >
-                      <ShoppingBag size={18} />
-                      {product.stock <= 0
-                        ? "Out of stock"
-                        : "Add to cart"}
-                    </button>
-
-                    <button
-                      className="text-button"
-                      onClick={() => openProductDetails(product)}
-                    >
-                      View Details & Reviews
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+            <span className="rating">
+              <Star size={16} fill="currentColor" />
+              {productRating.rating.toFixed(1)}
+            </span>
           </div>
 
-          {filteredProducts.length === 0 && (
-            <div className="empty-products">
-              <span>🔎</span>
-              <h3>No products found</h3>
-              <p>Try another search or category.</p>
+          <h3>{product.name}</h3>
 
-              <button
-                className="primary-button"
-                onClick={() => {
-                  setSearch("");
-                  setCategory("All");
-                }}
-              >
-                Clear filters
-              </button>
-            </div>
-          )}
+          <div className="price-row">
+            <strong>
+              {formatPrice(product.price)}
+            </strong>
+
+            {product.oldPrice > product.price && (
+              <del>
+                {formatPrice(product.oldPrice)}
+              </del>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="add-button"
+            onClick={(e) => {
+              e.stopPropagation();
+              addToCart(product);
+            }}
+            disabled={
+              product.stock <= 0 || authLoading
+            }
+          >
+            <ShoppingBag size={18} />
+
+            {product.stock <= 0
+              ? "Out of stock"
+              : "Add to cart"}
+          </button>
+
+          <button
+            type="button"
+            className="text-button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openProductDetails(product);
+            }}
+          >
+            View Details & Reviews
+          </button>
+        </div>
+      </article>
+    );
+  })}
+</div>
+
+{filteredProducts.length === 0 && (
+  <div className="empty-products">
+    <span>🔎</span>
+
+    <h3>No products found</h3>
+
+    <p>
+      Try another search or category.
+    </p>
+
+    <button
+      className="primary-button"
+      onClick={() => {
+        setSearch("");
+        setCategory("All");
+      }}
+    >
+      Clear filters
+    </button>
+  </div>
+)}
+
         </section>
       </main>
 
-      {/* FOOTER */}
-      <footer className="footer">
-        <a href="#home" className="brand_footer">
-          Shop<span>Sphere...</span>
-        </a>
 
-        <p>Making everyday shopping a little more special.</p>
+    {/* FOOTER */}
+    <footer className="footer">
+    <a href="#home" className="brand_footer">
+    Shop<span>Sphere...</span>
+    </a>
 
-        <p className="copyright">
-          © {new Date().getFullYear()} ShopSphere. All rights reserved.
-        </p>
-      </footer>
+  <p>
+    Making everyday shopping a little more special.
+  </p>
+
+  <div className="footer-contact">
+    <h3>Contact Us</h3>
+
+    <p>
+      <strong>Email:</strong>{" "}
+      <a href="mailto:support@shopsphere.com">
+        support@shopsphere.com
+      </a>
+    </p>
+
+    <p>
+      <strong>Phone:</strong>{" "}
+      <a href="tel:+919876543210">
+        +91 98765 43210
+      </a>
+    </p>
+
+    <p>
+      <strong>Location:</strong> Indore, Madhya Pradesh, India
+    </p>
+  </div>
+
+  <p className="copyright">
+    © {new Date().getFullYear()} ShopSphere.
+    All rights reserved.
+  </p>
+</footer>
 
       {/* PRODUCT DETAILS, REVIEWS AND RECOMMENDATIONS */}
       {selectedProduct && (
@@ -2625,7 +3193,9 @@ const handleProfileUpdate = async (e) => {
           <div
             className="product-modal"
             ref={productModalRef}
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) =>
+              event.stopPropagation()
+            }
           >
             <button
               className="close-button modal-close"
@@ -2638,7 +3208,8 @@ const handleProfileUpdate = async (e) => {
             <div
               className="product-image modal-image"
               style={{
-                backgroundColor: selectedProduct.color,
+                backgroundColor:
+                  selectedProduct.color,
               }}
             >
               <span className="product-emoji">
@@ -2657,19 +3228,31 @@ const handleProfileUpdate = async (e) => {
                 {formatPrice(selectedProduct.price)}
               </strong>
 
-              {selectedProduct.oldPrice > selectedProduct.price && (
+              {selectedProduct.oldPrice >
+                selectedProduct.price && (
                 <del>
-                  {formatPrice(selectedProduct.oldPrice)}
+                  {formatPrice(
+                    selectedProduct.oldPrice
+                  )}
                 </del>
               )}
             </div>
 
             <div className="rating">
               <Star size={17} fill="currentColor" />
-              {getProductRating(selectedProduct).rating.toFixed(1)}
+
+              {getProductRating(
+                selectedProduct
+              ).rating.toFixed(1)}
 
               <span>
-                ({getProductReviews(selectedProduct.id).length} reviews)
+                (
+                {
+                  getProductReviews(
+                    selectedProduct.id
+                  ).length
+                }{" "}
+                reviews)
               </span>
             </div>
 
@@ -2687,7 +3270,9 @@ const handleProfileUpdate = async (e) => {
             <button
               className="primary-button"
               disabled={selectedProduct.stock <= 0}
-              onClick={() => addToCart(selectedProduct)}
+              onClick={() =>
+                addToCart(selectedProduct)
+              }
             >
               <ShoppingBag size={18} />
               Add to cart
@@ -2695,7 +3280,9 @@ const handleProfileUpdate = async (e) => {
 
             {/* CUSTOMER REVIEWS */}
             <div className="product-reviews">
-              <span className="eyebrow">CUSTOMER FEEDBACK</span>
+              <span className="eyebrow">
+                CUSTOMER FEEDBACK
+              </span>
 
               <h3>
                 <MessageCircle size={19} />
@@ -2706,23 +3293,27 @@ const handleProfileUpdate = async (e) => {
                 <label>Your Rating</label>
 
                 <div className="review-stars">
-                  {[1, 2, 3, 4, 5].map((rating) => (
-                    <button
-                      key={rating}
-                      type="button"
-                      onClick={() => setReviewRating(rating)}
-                      aria-label={`Rate ${rating} stars`}
-                    >
-                      <Star
-                        size={24}
-                        fill={
-                          rating <= reviewRating
-                            ? "currentColor"
-                            : "none"
+                  {[1, 2, 3, 4, 5].map(
+                    (rating) => (
+                      <button
+                        key={rating}
+                        type="button"
+                        onClick={() =>
+                          setReviewRating(rating)
                         }
-                      />
-                    </button>
-                  ))}
+                        aria-label={`Rate ${rating} stars`}
+                      >
+                        <Star
+                          size={24}
+                          fill={
+                            rating <= reviewRating
+                              ? "currentColor"
+                              : "none"
+                          }
+                        />
+                      </button>
+                    )
+                  )}
                 </div>
 
                 <label htmlFor="reviewText">
@@ -2733,7 +3324,9 @@ const handleProfileUpdate = async (e) => {
                   id="reviewText"
                   value={reviewText}
                   onChange={(event) =>
-                    setReviewText(event.target.value)
+                    setReviewText(
+                      event.target.value
+                    )
                   }
                   placeholder="Share your experience with this product..."
                   rows={4}
@@ -2751,47 +3344,63 @@ const handleProfileUpdate = async (e) => {
               </form>
 
               <div className="review-list">
-                {getProductReviews(selectedProduct.id).length === 0 ? (
+                {getProductReviews(
+                  selectedProduct.id
+                ).length === 0 ? (
                   <div className="panel-empty">
                     <MessageCircle size={30} />
+
                     <p>
                       No reviews yet. Be the first to review!
                     </p>
                   </div>
                 ) : (
-                  getProductReviews(selectedProduct.id).map((review) => (
-                    <div className="review-item" key={review.id}>
+                  getProductReviews(
+                    selectedProduct.id
+                  ).map((review) => (
+                    <div
+                      className="review-item"
+                      key={review.id}
+                    >
                       <div className="review-heading">
-                        <strong>{review.user}</strong>
+                        <strong>
+                          {review.user}
+                        </strong>
 
                         <span>
-                          {new Date(review.date).toLocaleDateString(
-                            "en-IN"
-                          )}
+                          {new Date(
+                            review.date
+                          ).toLocaleDateString("en-IN")}
                         </span>
                       </div>
 
                       <div className="review-stars static">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <Star
-                            key={star}
-                            size={15}
-                            fill={
-                              star <= review.rating
-                                ? "currentColor"
-                                : "none"
-                            }
-                          />
-                        ))}
+                        {[1, 2, 3, 4, 5].map(
+                          (star) => (
+                            <Star
+                              key={star}
+                              size={15}
+                              fill={
+                                star <= review.rating
+                                  ? "currentColor"
+                                  : "none"
+                              }
+                            />
+                          )
+                        )}
                       </div>
 
                       <p>{review.comment}</p>
 
-                      {currentUser?.full_name === review.user && (
+                      {currentUser?.full_name ===
+                        review.user && (
                         <button
                           className="text-button"
                           onClick={() =>
-                            deleteReview(selectedProduct.id, review.id)
+                            deleteReview(
+                              selectedProduct.id,
+                              review.id
+                            )
                           }
                         >
                           Delete review
@@ -2805,33 +3414,48 @@ const handleProfileUpdate = async (e) => {
 
             {/* RECOMMENDATIONS */}
             <div className="recommendations">
-              <span className="eyebrow">YOU MAY ALSO LIKE</span>
+              <span className="eyebrow">
+                YOU MAY ALSO LIKE
+              </span>
+
               <h3>Recommended Products</h3>
 
               <div className="recommendations-grid">
-                {getRecommendations(selectedProduct).map((product) => (
+                {getRecommendations(
+                  selectedProduct
+                ).map((product) => (
                   <button
                     className="recommendation-card"
                     key={product.id}
-                    onClick={() => openProductDetails(product)}
+                    onClick={() =>
+                      openProductDetails(product)
+                    }
                   >
                     <div
                       className="recommendation-image"
                       style={{
-                        backgroundColor: product.color,
+                        backgroundColor:
+                          product.color,
                       }}
                     >
                       <span>{product.emoji}</span>
                     </div>
 
                     <strong>{product.name}</strong>
-                    <span>{formatPrice(product.price)}</span>
+
+                    <span>
+                      {formatPrice(product.price)}
+                    </span>
                   </button>
                 ))}
               </div>
 
-              {getRecommendations(selectedProduct).length === 0 && (
-                <p>No similar products available right now.</p>
+              {getRecommendations(
+                selectedProduct
+              ).length === 0 && (
+                <p>
+                  No similar products available right now.
+                </p>
               )}
             </div>
           </div>
@@ -2846,7 +3470,9 @@ const handleProfileUpdate = async (e) => {
         >
           <aside
             className="side-panel"
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) =>
+              event.stopPropagation()
+            }
           >
             <div className="panel-heading"></div>
 
@@ -2856,8 +3482,12 @@ const handleProfileUpdate = async (e) => {
                 {cart.length === 0 ? (
                   <div className="panel-empty">
                     <ShoppingBag size={42} />
+
                     <h3>Your cart is empty</h3>
-                    <p>Discover something you'll love.</p>
+
+                    <p>
+                      Discover something you'll love.
+                    </p>
 
                     <button
                       className="primary-button"
@@ -2877,17 +3507,34 @@ const handleProfileUpdate = async (e) => {
                           className="cart-item"
                           key={item.cartItemId}
                         >
-                          <div
-                            className="cart-emoji"
-                            style={{ background: item.color }}
+                          <button
+                            type="button"
+                            className="cart-emoji cart-product-image-button"
+                            style={{
+                              background: item.color,
+                            }}
+                            onClick={() =>
+                              openCartProduct(item.id)
+                            }
+                            aria-label={`View ${item.name} details`}
                           >
                             {item.emoji}
-                          </div>
+                          </button>
 
                           <div className="cart-details">
-                            <strong>{item.name}</strong>
+                            <button
+                              type="button"
+                              className="cart-product-link"
+                              onClick={() =>
+                                openCartProduct(item.id)
+                              }
+                            >
+                              {item.name}
+                            </button>
 
-                            <span>{formatPrice(item.price)}</span>
+                            <span>
+                              {formatPrice(item.price)}
+                            </span>
 
                             {item.stock <= 0 && (
                               <small className="stock-warning">
@@ -2898,21 +3545,32 @@ const handleProfileUpdate = async (e) => {
                             <div className="quantity-control">
                               <button
                                 onClick={() =>
-                                  changeQuantity(item.cartItemId, -1)
+                                  changeQuantity(
+                                    item.cartItemId,
+                                    -1
+                                  )
                                 }
                                 aria-label="Decrease quantity"
                               >
                                 <Minus size={14} />
                               </button>
 
-                              <span>{item.quantity}</span>
+                              <span>
+                                {item.quantity}
+                              </span>
 
                               <button
                                 onClick={() =>
-                                  changeQuantity(item.cartItemId, 1)
+                                  changeQuantity(
+                                    item.cartItemId,
+                                    1
+                                  )
                                 }
                                 aria-label="Increase quantity"
-                                disabled={item.quantity >= item.stock}
+                                disabled={
+                                  item.quantity >=
+                                  item.stock
+                                }
                               >
                                 <Plus size={14} />
                               </button>
@@ -2922,7 +3580,9 @@ const handleProfileUpdate = async (e) => {
                           <button
                             className="remove-button"
                             onClick={() =>
-                              handleRemoveCartItem(item.cartItemId)
+                              handleRemoveCartItem(
+                                item.cartItemId
+                              )
                             }
                             aria-label="Remove item"
                           >
@@ -2935,7 +3595,10 @@ const handleProfileUpdate = async (e) => {
                     <div className="cart-summary">
                       <div className="total-row">
                         <span>Subtotal</span>
-                        <strong>{formatPrice(cartTotal)}</strong>
+
+                        <strong>
+                          {formatPrice(cartTotal)}
+                        </strong>
                       </div>
 
                       <p>
@@ -2958,162 +3621,203 @@ const handleProfileUpdate = async (e) => {
             )}
 
             {/* PROFILE */}
-{activePanel === "profile" && (
-  currentUser ? (
-    <div className="profile-content">
-      <div className="profile-avatar">
-        <UserRound size={36} />
-      </div>
+            {activePanel === "profile" &&
+              (currentUser ? (
+                <div className="profile-content">
+                  <div className="profile-avatar">
+                    <UserRound size={36} />
+                  </div>
 
-      <h3>{currentUser.full_name}</h3>
-      <p>{currentUser.email}</p>
+                  <h3>{currentUser.full_name}</h3>
 
-      <span className="profile-role">
-        {currentUser.role}
-      </span>
+                  <p>{currentUser.email}</p>
 
-      {!isEditingProfile ? (
-        <>
-          <div className="profile-details">
-            <div className="profile-detail">
-              <label>Full Name</label>
-              <p>{currentUser.full_name || "Not added"}</p>
-            </div>
+                  <span className="profile-role">
+                    {currentUser.role}
+                  </span>
 
-            <div className="profile-detail">
-              <label>Email Address</label>
-              <p>{currentUser.email || "Not added"}</p>
-            </div>
+                  {!isEditingProfile ? (
+                    <>
+                      <div className="profile-details">
+                        <div className="profile-detail">
+                          <label>Full Name</label>
+                          <p>
+                            {currentUser.full_name ||
+                              "Not added"}
+                          </p>
+                        </div>
 
-            <div className="profile-detail">
-              <label>Phone Number</label>
-              <p>{currentUser.phone || "Not added"}</p>
-            </div>
+                        <div className="profile-detail">
+                          <label>Email Address</label>
+                          <p>
+                            {currentUser.email ||
+                              "Not added"}
+                          </p>
+                        </div>
 
-            <div className="profile-detail">
-              <label>Address</label>
-              <p>{currentUser.address || "Not added"}</p>
-            </div>
-          </div>
+                        <div className="profile-detail">
+                          <label>Phone Number</label>
+                          <p>
+                            {currentUser.phone ||
+                              "Not added"}
+                          </p>
+                        </div>
 
-          <button
-            type="button"
-            className="primary-button"
-            onClick={handleEditProfile}
-          >
-            Edit Profile
-          </button>
+                        <div className="profile-detail">
+                          <label>Address</label>
+                          <p>
+                            {currentUser.address ||
+                              "Not added"}
+                          </p>
+                        </div>
+                      </div>
 
-          <button
-            type="button"
-            className="primary-button"
-            onClick={async () => {
-              setSelectedOrder(null);
-              setActivePanel("orders");
-              await loadMyOrders();
-            }}
-          >
-            <Truck size={18} />
-            My Orders / Track Order
-          </button>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={handleEditProfile}
+                      >
+                        Edit Profile
+                      </button>
 
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => {
-              logoutUser();
-              setCurrentUser(null);
-              setCart([]);
-              setWishlist([]);
-              setMyOrders([]);
-              setSelectedOrder(null);
-              setActivePanel("");
-              setPage("shop");
-              notify("Logged out successfully.");
-            }}
-          >
-            Logout
-          </button>
-        </>
-      ) : (
-        <form
-          className="profile-edit-form"
-          onSubmit={handleProfileUpdate}
-        >
-          <h3>Edit Your Profile</h3>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={async () => {
+                          setSelectedOrder(null);
+                          setActivePanel("orders");
+                          await loadMyOrders();
+                        }}
+                      >
+                        <Truck size={18} />
+                        My Orders / Track Order
+                      </button>
 
-          <label>Full Name</label>
-          <input
-            name="full_name"
-            value={profileForm.full_name}
-            onChange={handleProfileChange}
-            required
-          />
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() => {
+                          logoutUser();
+                          setCurrentUser(null);
+                          setCart([]);
+                          setWishlist([]);
+                          setMyOrders([]);
+                          setSelectedOrder(null);
+                          setActivePanel("");
+                          setPage("shop");
+                          notify("Logged out successfully.");
+                        }}
+                      >
+                        Logout
+                      </button>
+                    </>
+                  ) : (
+                    <form
+                      className="profile-edit-form"
+                      onSubmit={handleProfileUpdate}
+                    >
+                      <h3>Edit Your Profile</h3>
 
-          <label>Email Address</label>
-          <input
-            type="email"
-            name="email"
-            value={profileForm.email}
-            onChange={handleProfileChange}
-            required
-          />
+                      <label>Full Name</label>
 
-          <label>Phone Number</label>
-          <input
-            type="tel"
-            name="phone"
-            value={profileForm.phone}
-            onChange={handleProfileChange}
-          />
+                      <input
+                        name="full_name"
+                        value={profileForm.full_name}
+                        onChange={handleProfileChange}
+                        required
+                      />
 
-          <label>Address</label>
-          <textarea
-            name="address"
-            value={profileForm.address}
-            onChange={handleProfileChange}
-            rows={3}
-          />
+                      <label>Email Address</label>
 
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={profileLoading}
-          >
-            {profileLoading ? "Saving..." : "Save Changes"}
-          </button>
+                      <input
+                        type="email"
+                        name="email"
+                        value={profileForm.email}
+                        onChange={handleProfileChange}
+                        required
+                      />
 
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => setIsEditingProfile(false)}
-            disabled={profileLoading}
-          >
-            Cancel
-          </button>
-        </form>
-      )}
-    </div>
-  ) : (
-    <AuthPage
-      onClose={() => setActivePanel("")}
-      onAuthenticated={(user) => {
-        setCurrentUser(user);
-        setActivePanel("");
-        setDashboardSection("dashboard");
-        setPage("customer-dashboard");
+                      <label>Phone Number</label>
 
-        loadBackendCart();
-        loadBackendWishlist();
+                      <input
+                        type="tel"
+                        name="phone"
+                        value={profileForm.phone}
+                        onChange={handleProfileChange}
+                      />
 
-        window.scrollTo({
-          top: 0,
-          behavior: "smooth",
-        });
-      }}
-    />
-  )
-)}
+                      <label>Address</label>
+
+                      <textarea
+                        name="address"
+                        value={profileForm.address}
+                        onChange={handleProfileChange}
+                        rows={3}
+                      />
+
+                      <button
+                        type="submit"
+                        className="primary-button"
+                        disabled={profileLoading}
+                      >
+                        {profileLoading
+                          ? "Saving..."
+                          : "Save Changes"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() =>
+                          setIsEditingProfile(false)
+                        }
+                        disabled={profileLoading}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <AuthPage
+                  onClose={() =>
+                    setActivePanel("")
+                  }
+                  onAuthenticated={(user) => {
+                    setCurrentUser(user);
+                    setActivePanel("");
+
+                    const requestedSection =
+                      pendingDashboardSection ||
+                      "dashboard";
+
+                    setDashboardSection(
+                      requestedSection
+                    );
+
+                    setPendingDashboardSection(
+                      "dashboard"
+                    );
+
+                    setPage("customer-dashboard");
+
+                    loadBackendCart();
+                    loadBackendWishlist();
+
+                    if (
+                      requestedSection === "orders" ||
+                      requestedSection === "tracking"
+                    ) {
+                      loadMyOrders();
+                    }
+
+                    window.scrollTo({
+                      top: 0,
+                      behavior: "smooth",
+                    });
+                  }}
+                />
+              ))}
 
             {/* CUSTOMER ORDER TRACKING */}
             {activePanel === "orders" && (
@@ -3142,12 +3846,16 @@ const handleProfileUpdate = async (e) => {
                     <button
                       type="button"
                       className="text-button"
-                      onClick={() => setSelectedOrder(null)}
+                      onClick={() =>
+                        setSelectedOrder(null)
+                      }
                     >
                       ← Back to My Orders
                     </button>
 
-                    <h3>Order #{selectedOrder.id}</h3>
+                    <h3>
+                      Order #{selectedOrder.id}
+                    </h3>
 
                     <p>
                       Placed on{" "}
@@ -3158,7 +3866,9 @@ const handleProfileUpdate = async (e) => {
                         : "Date unavailable"}
                     </p>
 
-                    <OrderTimeline status={selectedOrder.status} />
+                    <OrderTimeline
+                      status={selectedOrder.status}
+                    />
 
                     <div className="order-detail-info">
                       <p>
@@ -3186,50 +3896,62 @@ const handleProfileUpdate = async (e) => {
 
                     <h4>Ordered Products</h4>
 
-                    {(selectedOrder.items || []).map((item) => (
-                      <div
-                        className="order-product-item"
-                        key={item.id}
-                      >
-                        <div>
+                    {(selectedOrder.items || []).map(
+                      (item) => (
+                        <div
+                          className="order-product-item"
+                          key={item.id}
+                        >
+                          <div>
+                            <strong>
+                              {item.product_name || "Product"}
+                            </strong>
+
+                            <p>
+                              Quantity: {item.quantity}
+                            </p>
+                          </div>
+
                           <strong>
-                            {item.product_name || "Product"}
+                            {formatPrice(
+                              item.subtotal ??
+                                item.price * item.quantity
+                            )}
                           </strong>
-
-                          <p>Quantity: {item.quantity}</p>
                         </div>
-
-                        <strong>
-                          {formatPrice(
-                            item.subtotal ??
-                              item.price * item.quantity
-                          )}
-                        </strong>
-                      </div>
-                    ))}
+                      )
+                    )}
 
                     <div className="order-total">
                       <span>Total Amount</span>
 
                       <strong>
-                        {formatPrice(selectedOrder.total_amount)}
+                        {formatPrice(
+                          selectedOrder.total_amount
+                        )}
                       </strong>
                     </div>
 
                     {["pending", "processing"].includes(
-                      String(selectedOrder.status || "").toLowerCase()
+                      String(
+                        selectedOrder.status || ""
+                      ).toLowerCase()
                     ) && (
                       <button
                         type="button"
                         className="cancel-order-button"
                         disabled={
-                          cancellingOrderId === selectedOrder.id
+                          cancellingOrderId ===
+                          selectedOrder.id
                         }
                         onClick={() =>
-                          handleCancelOrder(selectedOrder.id)
+                          handleCancelOrder(
+                            selectedOrder.id
+                          )
                         }
                       >
-                        {cancellingOrderId === selectedOrder.id
+                        {cancellingOrderId ===
+                        selectedOrder.id
                           ? "Cancelling..."
                           : "Cancel Order"}
                       </button>
@@ -3242,8 +3964,12 @@ const handleProfileUpdate = async (e) => {
                 ) : myOrders.length === 0 ? (
                   <div className="panel-empty">
                     <ShoppingBag size={42} />
+
                     <h3>No orders yet</h3>
-                    <p>Your placed orders will appear here.</p>
+
+                    <p>
+                      Your placed orders will appear here.
+                    </p>
                   </div>
                 ) : (
                   <div className="my-orders-list">
@@ -3253,7 +3979,9 @@ const handleProfileUpdate = async (e) => {
                         key={order.id}
                       >
                         <div className="my-order-header">
-                          <strong>Order #{order.id}</strong>
+                          <strong>
+                            Order #{order.id}
+                          </strong>
 
                           <span
                             className={`order-status ${String(
@@ -3274,7 +4002,9 @@ const handleProfileUpdate = async (e) => {
 
                         <div className="my-order-footer">
                           <strong>
-                            {formatPrice(order.total_amount)}
+                            {formatPrice(
+                              order.total_amount
+                            )}
                           </strong>
 
                           <button
@@ -3284,7 +4014,8 @@ const handleProfileUpdate = async (e) => {
                               handleTrackOrder(order.id)
                             }
                           >
-                            Track Order <ArrowRight size={16} />
+                            Track Order{" "}
+                            <ArrowRight size={16} />
                           </button>
                         </div>
                       </div>
@@ -3294,21 +4025,26 @@ const handleProfileUpdate = async (e) => {
               </div>
             )}
 
-
-           
-
             {/* WISHLIST */}
             {activePanel === "wishlist" && (
               <div className="panel-items">
                 {!currentUser ? (
                   <div className="panel-emptyy">
                     <Heart size={42} />
-                    <h3>Login to view your wishlist</h3>
-                    <p>Your saved products will appear here.</p>
+
+                    <h3>
+                      Login to view your wishlist
+                    </h3>
+
+                    <p>
+                      Your saved products will appear here.
+                    </p>
 
                     <button
                       className="primary-button"
-                      onClick={() => setActivePanel("profile")}
+                      onClick={() =>
+                        setActivePanel("profile")
+                      }
                     >
                       Login
                     </button>
@@ -3316,13 +4052,19 @@ const handleProfileUpdate = async (e) => {
                 ) : wishlist.length === 0 ? (
                   <div className="panel-emptyy">
                     <Heart size={42} />
+
                     <h3>Your wishlist is empty</h3>
-                    <p>Save products you love here.</p>
+
+                    <p>
+                      Save products you love here.
+                    </p>
                   </div>
                 ) : (
                   products
                     .filter((product) =>
-                      wishlist.includes(Number(product.id))
+                      wishlist.includes(
+                        Number(product.id)
+                      )
                     )
                     .map((product) => (
                       <div
@@ -3331,18 +4073,27 @@ const handleProfileUpdate = async (e) => {
                       >
                         <div
                           className="cart-emoji"
-                          style={{ background: product.color }}
+                          style={{
+                            background: product.color,
+                          }}
                         >
                           {product.emoji}
                         </div>
 
                         <div className="cart-details">
-                          <strong>{product.name}</strong>
-                          <span>{formatPrice(product.price)}</span>
+                          <strong>
+                            {product.name}
+                          </strong>
+
+                          <span>
+                            {formatPrice(product.price)}
+                          </span>
 
                           <button
                             className="text-button"
-                            onClick={() => addToCart(product)}
+                            onClick={() =>
+                              addToCart(product)
+                            }
                             disabled={product.stock <= 0}
                           >
                             {product.stock <= 0
@@ -3353,7 +4104,9 @@ const handleProfileUpdate = async (e) => {
 
                         <button
                           className="remove-button"
-                          onClick={() => toggleWishlist(product.id)}
+                          onClick={() =>
+                            toggleWishlist(product.id)
+                          }
                           aria-label="Remove from wishlist"
                           disabled={wishlistUpdating}
                         >
@@ -3370,10 +4123,18 @@ const handleProfileUpdate = async (e) => {
 
       {/* NOTIFICATION */}
       {notification && (
-        <div className="app-notification">{notification}</div>
+        <div className="app-notification">
+          {notification}
+        </div>
       )}
-    </div>
-  );
+
+<ShopSphereChatbot
+  products={products}
+  onProductClick={openProductDetails}
+  onAddToCart={addToCart}
+/>
+</div>
+);
 }
 
 export default App;
