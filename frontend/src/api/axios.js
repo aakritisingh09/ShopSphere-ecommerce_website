@@ -1,11 +1,9 @@
 
 import axios from "axios";
 
-const API_BASE_URL = (
-  import.meta.env.DEV
-    ? "http://127.0.0.1:8000"
-    : "https://shopsphere-ecommerce-website-1-ssiw.onrender.com"
-).replace(/\/+$/, "");
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL?.trim() ||
+  "https://shopsphere-ecommerce-website-1-ssiw.onrender.com";
 
 const API = axios.create({
   baseURL: API_BASE_URL.replace(/\/+$/, ""),

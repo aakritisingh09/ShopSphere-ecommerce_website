@@ -1402,9 +1402,8 @@ function App() {
       }
 
       const apiBaseUrl = (
-      import.meta.env.DEV
-      ? "http://127.0.0.1:8000"
-      : "https://shopsphere-ecommerce-website-1-ssiw.onrender.com"
+        import.meta.env.VITE_API_URL ||
+        "https://shopsphere-ecommerce-website-1-ssiw.onrender.com"
       ).replace(/\/+$/, "");
 
       // CREATE PAYMENT ORDER
