@@ -13,6 +13,7 @@ import {
 import {
   registerUser,
   loginUser,
+  loginAdmin,
   verifyOTP,
   resendOTP,
   requestPasswordReset,
@@ -27,7 +28,7 @@ import "./AuthPage.css";
 function AuthPage({
   onClose,
   onAuthenticated,
-  allowAdminLogin = false,
+  isAdminLogin = false,
 }) {
   const [isSignup, setIsSignup] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -117,6 +118,12 @@ function AuthPage({
     setError("");
     setSuccess("");
 
+    // Admin login cannot use customer OTP or recovery flows.
+    if (isAdminLogin && (isSignup || otpSent || recoveryMode)) {
+      setError("This option is available only for customer accounts.");
+      return;
+    }
+
     // Validate OTP
     if (isOTPView && otp.length !== 6) {
       setError("Please enter the complete 6-digit OTP.");
@@ -165,7 +172,7 @@ function AuthPage({
 
     try {
       // -------------------------------------------------
-      // 1. VERIFY REGISTRATION OTP
+      // 1. VERIFY CUSTOMER REGISTRATION OTP
       // -------------------------------------------------
 
       if (otpSent) {
@@ -185,12 +192,12 @@ function AuthPage({
         if (
           String(response.user.role || "")
             .trim()
-            .toLowerCase() === "admin"
+            .toLowerCase() !== "user"
         ) {
           logoutUser();
 
           setError(
-            "Admin accounts cannot register through this form."
+            "Only customer accounts can register through this form."
           );
 
           return;
@@ -286,14 +293,18 @@ function AuthPage({
         );
 
       // -------------------------------------------------
-      // 6. CUSTOMER LOGIN
+      // 6. CUSTOMER / ADMIN LOGIN
       // -------------------------------------------------
 
       } else {
-        const response = await loginUser({
+        const credentials = {
           email: email.trim(),
           password,
-        });
+        };
+
+        const response = isAdminLogin
+          ? await loginAdmin(credentials)
+          : await loginUser(credentials);
 
         const user = response?.user;
 
@@ -305,20 +316,38 @@ function AuthPage({
           );
         }
 
-        if (!allowAdminLogin &&
-        String(user.role || "").trim().toLowerCase() === "admin"
-        ) {
-       logoutUser();
+        const role = String(user.role || "")
+          .trim()
+          .toLowerCase();
 
-        setError(
-    "Please use the authorized admin access."
-      );
+        // Admin login accepts only admin accounts.
+        if (isAdminLogin && role !== "admin") {
+          logoutUser();
 
-  return;
-}
+          setError(
+            "Access denied. Admin accounts only."
+          );
+
+          return;
+        }
+
+        // Customer login accepts only customer accounts.
+        if (!isAdminLogin && role !== "user") {
+          logoutUser();
+
+          setError(
+            "This login is only for customer accounts. Please use the appropriate login portal."
+          );
+
+          return;
+        }
 
         onAuthenticated?.(user);
-        onClose?.();
+        if(!isAdminLogin){
+          window.location.replace("/admin/dashboard");
+        }else{
+          onClose?.();
+        }
       }
 
     } catch (err) {
@@ -339,7 +368,13 @@ function AuthPage({
   // =====================================================
 
   const handleResendOTP = async () => {
-    if (loading || resendCountdown > 0) return;
+    if (
+      isAdminLogin ||
+      loading ||
+      resendCountdown > 0
+    ) {
+      return;
+    }
 
     setError("");
     setSuccess("");
@@ -393,6 +428,8 @@ function AuthPage({
   // =====================================================
 
   const handleForgotPassword = () => {
+    if (isAdminLogin) return;
+
     setRecoveryMode(true);
     setRecoveryStep(0);
     setOtp("");
@@ -450,29 +487,33 @@ function AuthPage({
   // PAGE HEADING
   // =====================================================
 
-  const heading = recoveryMode
-    ? recoveryStep === 0
-      ? "Forgot Password?"
-      : recoveryStep === 1
-        ? "Verify Reset OTP"
-        : "Create New Password"
-    : otpSent
-      ? "Verify your email"
-      : isSignup
-        ? "Create your account"
-        : "Welcome back!";
+  const heading = isAdminLogin
+    ? "Welcome back!"
+    : recoveryMode
+      ? recoveryStep === 0
+        ? "Forgot Password?"
+        : recoveryStep === 1
+          ? "Verify Reset OTP"
+          : "Create New Password"
+      : otpSent
+        ? "Verify your email"
+        : isSignup
+          ? "Create your account"
+          : "Welcome back!";
 
-  const subtitle = recoveryMode
-    ? recoveryStep === 0
-      ? "Enter your registered email address to recover your account."
-      : recoveryStep === 1
-        ? `Enter the 6-digit reset code sent to ${email}.`
-        : "Choose a strong new password for your account."
-    : otpSent
-      ? `We sent a 6-digit verification code to ${email}.`
-      : isSignup
-        ? "Join ShopSphere and start shopping."
-        : "Sign in to continue shopping with us.";
+  const subtitle = isAdminLogin
+    ? "Sign in to access the ShopSphere administration dashboard."
+    : recoveryMode
+      ? recoveryStep === 0
+        ? "Enter your registered email address to recover your account."
+        : recoveryStep === 1
+          ? `Enter the 6-digit reset code sent to ${email}.`
+          : "Choose a strong new password for your account."
+      : otpSent
+        ? `We sent a 6-digit verification code to ${email}.`
+        : isSignup
+          ? "Join ShopSphere and start shopping."
+          : "Sign in to continue shopping with us.";
 
   // =====================================================
   // UI
@@ -487,14 +528,22 @@ function AuthPage({
         <button
           type="button"
           className="auth-back"
-          onClick={
-            recoveryMode
-              ? handleRecoveryBack
-              : onClose
+          onClick={() => {
+          if (recoveryMode) {
+          handleRecoveryBack();
+          } else if (isAdminLogin) {
+          window.location.replace("/");
+          } else {
+          onClose?.();
           }
+        }}
         >
           <ArrowLeft size={18} />
-          {recoveryMode ? "Back" : "Back to Shop"}
+          {recoveryMode
+            ? "Back"
+            : isAdminLogin
+              ? "Back"
+              : "Back to Shop"}
         </button>
 
         {/* BRAND */}
@@ -512,7 +561,7 @@ function AuthPage({
 
         {/* SIGN IN / SIGN UP TABS */}
 
-        {!otpSent && !recoveryMode && (
+        {!isAdminLogin && !otpSent && !recoveryMode && (
           <div className="auth-tabs">
             <button
               type="button"
@@ -703,7 +752,7 @@ function AuthPage({
             <>
               {/* FULL NAME */}
 
-              {!recoveryMode && isSignup && (
+              {!isAdminLogin && !recoveryMode && isSignup && (
                 <div className="auth-input-group">
                   <label htmlFor="full-name">
                     Full Name
@@ -807,7 +856,7 @@ function AuthPage({
 
               {/* FORGOT PASSWORD LINK */}
 
-              {!recoveryMode && !isSignup && (
+              {!isAdminLogin && !recoveryMode && !isSignup && (
                 <div className="forgot-password-row">
                   <button
                     type="button"
@@ -862,7 +911,7 @@ function AuthPage({
 
         {/* SIGNUP / LOGIN SWITCH */}
 
-        {!otpSent && !recoveryMode && (
+        {!isAdminLogin && !otpSent && !recoveryMode && (
           <p className="auth-switch">
             {isSignup
               ? "Already have an account?"
@@ -884,7 +933,7 @@ function AuthPage({
 
         {/* BACK TO LOGIN AFTER RECOVERY */}
 
-        {recoveryMode && (
+        {recoveryMode && !isAdminLogin && (
           <div className="forgot-password-page">
             <button
               type="button"

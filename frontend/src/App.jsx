@@ -195,6 +195,15 @@ function OrderTimeline({ status }) {
     </div>
   );
 }
+function isAdminPath(pathname) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+
+  return (
+    path === "/admin" ||
+    path === "/admin/login" ||
+    path === "/admin/dashboard"
+  );
+}
 
 
 function App() {
@@ -253,11 +262,9 @@ function App() {
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [page, setPage] = useState("shop");
 
-  const [isAdminRoute, setIsAdminRoute] = useState(() => {
-  const path = window.location.pathname.replace(/\/+$/, "") || "/";
-
-  return path === "/admin" || path === "/admin/dashboard";
-});
+ const [isAdminRoute, setIsAdminRoute] = useState(() =>
+  isAdminPath(window.location.pathname)
+);
 
   const [shippingLoading, setShippingLoading] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
@@ -441,17 +448,18 @@ function App() {
   // ADMIN PANEL ROUTE
   useEffect(() => {
   const handleLocationChange = () => {
-    const path = window.location.pathname.replace(/\/+$/, "") || "/";
-
     setIsAdminRoute(
-      path === "/admin" || path === "/admin/dashboard"
+      isAdminPath(window.location.pathname)
     );
   };
 
   window.addEventListener("popstate", handleLocationChange);
 
   return () => {
-    window.removeEventListener("popstate", handleLocationChange);
+    window.removeEventListener(
+      "popstate",
+      handleLocationChange
+    );
   };
 }, []);
 
@@ -896,93 +904,113 @@ function App() {
 
   // RESTORE SESSION
   useEffect(() => {
-    async function restoreSession() {
-      const token = localStorage.getItem("access_token");
+  async function restoreSession() {
+    const token = localStorage.getItem("access_token");
 
-      if (!token) {
-        setAuthLoading(false);
+    if (!token) {
+      setAuthLoading(false);
+      return;
+    }
+
+    try {
+      const user = await getCurrentUser();
+
+      const role = String(user?.role || "")
+        .trim()
+        .toLowerCase();
+
+      if (role !== "admin" && role !== "user") {
+        logoutUser();
+        setCurrentUser(null);
         return;
       }
 
-      try {
-        const user = await getCurrentUser();
+      setCurrentUser(user);
 
-        setCurrentUser(user);
+      if (role === "admin") {
+        window.history.replaceState(
+          {},
+          "",
+          "/admin/dashboard"
+        );
 
-        await Promise.all([
-          loadBackendCart(),
-          loadBackendWishlist(),
-        ]);
-      } catch (error) {
-        console.error("Session restoration failed:", error);
-
-        const status = error?.response?.status;
-
-        // Clear credentials only when the backend explicitly rejects them.
-        // Keep the token for temporary network/server failures so the user
-        // is not unnecessarily logged out during a Render cold start/outage.
-        if (status === 401 || status === 403) {
-          logoutUser();
-          setCurrentUser(null);
-          setCart([]);
-          setWishlist([]);
-          setMyOrders([]);
-          setSelectedOrder(null);
-        }
-      } finally {
-        setAuthLoading(false);
+        setIsAdminRoute(true);
+        return;
       }
+
+      if (isAdminPath(window.location.pathname)) {
+        window.history.replaceState({}, "", "/");
+        setIsAdminRoute(false);
+      }
+
+      await Promise.all([
+        loadBackendCart(),
+        loadBackendWishlist(),
+      ]);
+    } catch (error) {
+      console.error("Session restoration failed:", error);
+
+      logoutUser();
+      setCurrentUser(null);
+      setCart([]);
+      setWishlist([]);
+      setMyOrders([]);
+      setSelectedOrder(null);
+    } finally {
+      setAuthLoading(false);
     }
+  }
 
-    restoreSession();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  restoreSession();
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
   
   
   // SEPARATE ADMIN DASHBOARD
+    // SEPARATE ADMIN DASHBOARD
   if (isAdminRoute) {
     if (authLoading) {
       return <div className="admin-loading">Loading admin dashboard...</div>;
     }
 
-    // Show login page if no user is logged in.
     if (!currentUser) {
       return (
         <AuthPage
-  allowAdminLogin={true}
-  onClose={() => {
-    window.history.replaceState({}, "", "/");
-    setIsAdminRoute(false);
-    setPage("shop");
-  }}
-  onAuthenticated={async () => {
-    try {
-      const verifiedUser = await getCurrentUser();
+          isAdminLogin={true}
+          onAuthenticated={async () => {
+            try {
+              const verifiedUser = await getCurrentUser();
+              const role = String(verifiedUser?.role || "")
+                .trim()
+                .toLowerCase();
 
-      setCurrentUser(verifiedUser);
+              if (role !== "admin") {
+                logoutUser();
+                setCurrentUser(null);
+                notify("This account does not have admin access.");
+                return;
+              }
 
-      console.log("Verified admin user:", verifiedUser);
-    } catch (error) {
-      console.error("Admin authentication failed:", error);
-      logoutUser();
-      setCurrentUser(null);
-      notify("Unable to verify your account. Please login again.");
-    }
-  }}
-/>
+              setCurrentUser(verifiedUser);
+              window.history.replaceState({}, "", "/admin/dashboard");
+              setIsAdminRoute(true);
+            } catch (error) {
+              console.error("Admin verification failed:", error);
+              logoutUser();
+              setCurrentUser(null);
+              notify("Admin verification failed. Please login again.");
+            }
+          }}
+        />
       );
     }
 
-    // Only admin accounts can access this route.
-    if (
-      String(currentUser?.role || "").trim().toLowerCase() !== "admin"
-    ) {
+    if (String(currentUser?.role || "").trim().toLowerCase() !== "admin") {
       return (
         <div className="admin-access-denied">
           <h1>Access Denied</h1>
           <p>You do not have permission to access the Admin Dashboard.</p>
-
           <button
             type="button"
             onClick={() => {
@@ -997,10 +1025,8 @@ function App() {
       );
     }
 
-    // Render the admin dashboard.
     return <AdminDashboard />;
   }
-
 
 
   // CART CALCULATIONS

@@ -15,7 +15,7 @@ const saveToken = (data) => {
   return data;
 };
 
-// Register a new user.
+// Register a new customer.
 export const registerUser = async (userData) => {
   const response = await API.post("/auth/register", userData);
   return response.data;
@@ -32,12 +32,23 @@ export const resendOTP = async (email) => {
   const response = await API.post("/auth/resend-otp", {
     email: email.trim(),
   });
+
   return response.data;
 };
 
-// Login user.
+// CUSTOMER LOGIN.
 export const loginUser = async (credentials) => {
   const response = await API.post("/auth/login", credentials);
+  return saveToken(response.data);
+};
+
+// ADMIN LOGIN.
+export const loginAdmin = async (credentials) => {
+  const response = await API.post(
+    "/auth/admin/login",
+    credentials
+  );
+
   return saveToken(response.data);
 };
 
@@ -69,6 +80,7 @@ export const requestPasswordReset = async (email) => {
   const response = await API.post("/auth/forgot-password", {
     email: email.trim(),
   });
+
   return response.data;
 };
 
@@ -78,6 +90,7 @@ export const resendPasswordResetOTP = async (email) => {
     "/auth/resend-password-reset-otp",
     { email: email.trim() }
   );
+
   return response.data;
 };
 

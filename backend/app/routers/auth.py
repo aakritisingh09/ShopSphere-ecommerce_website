@@ -933,6 +933,59 @@ def reset_password(
 # LOGIN
 # =========================================================
 
+
+# =========================================================
+# ADMIN LOGIN
+# =========================================================
+
+@router.post(
+    "/admin/login",
+    response_model=TokenResponse
+)
+def login_admin(
+    user_data: UserLogin,
+    db: Session = Depends(get_db)
+):
+    email = normalize_email(user_data.email)
+
+    user = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if not user or not verify_password(
+        user_data.password,
+        user.hashed_password
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password."
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is inactive."
+        )
+
+    if str(user.role or "").strip().lower() != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access only."
+        )
+
+    token = create_auth_token(user)
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user
+    }
+
+
+# =========================================================
+# CUSTOMER LOGIN
+# =========================================================
+
 @router.post(
     "/login",
     response_model=TokenResponse
@@ -960,6 +1013,12 @@ def login_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is inactive."
+        )
+
+    if str(user.role or "").strip().lower() != "user":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please use the admin login."
         )
 
     token = create_auth_token(user)
